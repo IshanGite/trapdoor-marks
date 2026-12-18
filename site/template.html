@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Same borrower, different price</title>
+<meta name="description" content="What each private-credit manager says the same company's debt is worth, quarter by quarter, from SEC filings.">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#191919;--mut:#666;--line:#e4e4e4;--soft:#f5f5f3;--a:#f47230;--b:#257de0;--rest:#b9b9b9;--link:#1a5fb0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#191919;--ink:#efefef;--mut:#a3a3a3;--line:#343434;--soft:#232323;--a:#e76624;--b:#338ced;--rest:#686868;--link:#7db4f3}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#191919;--ink:#efefef;--mut:#a3a3a3;--line:#343434;--soft:#232323;--a:#e76624;--b:#338ced;--rest:#686868;--link:#7db4f3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:40px 24px 72px}
+h1,h2{font-family:Charter,"Iowan Old Style",Georgia,serif;font-weight:600;line-height:1.12;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(34px,6vw,60px);margin:0 0 14px;max-width:15ch}h2{font-size:28px;margin:56px 0 8px}
+p{max-width:68ch;margin:0 0 14px}.lead{font-size:19px;max-width:60ch}.mut,small{color:var(--mut)}a{color:var(--link)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:28px 0 22px}
+input,button{font:inherit;color:inherit}input{flex:1 1 260px;min-width:0;padding:10px 12px;border:1px solid var(--mut);border-radius:4px;background:var(--bg)}
+button{padding:9px 12px;border:1px solid var(--line);border-radius:4px;background:var(--soft);cursor:pointer}button:hover{border-color:var(--mut)}button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 32px}.head h2{margin:0}
+.say{font-size:18px;margin:8px 0 12px;min-height:56px}.key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+#plot{position:relative}svg{display:block;width:100%;touch-action:pan-y}svg text{font:13px system-ui,sans-serif;fill:var(--mut)}svg .v{fill:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:500;color:var(--mut);font-size:14px}th:first-child,td:first-child{text-align:left}tbody tr:hover{background:var(--soft)}.lk{border:0;background:none;padding:0;color:var(--link);text-decoration:underline;text-align:left}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 48px}.two h3{font-size:17px;margin:18px 0 4px}.note{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;font-size:15px}
+</style>
+</head>
+<body><main>
+<h1>Same borrower, different price</h1>
+<p class="lead">Private loans don't trade, so each fund estimates what its own are worth. When several managers lend to one company, you can line the estimates up. <span id="count"></span></p>
+<div class="pick"><input id="q" list="names" placeholder="Search a company" aria-label="Search a company" autocomplete="off"><datalist id="names"></datalist><span id="chips" style="display:contents"></span></div>
+<section aria-live="polite"><div class="head"><h2 id="name"></h2><label class="mut">Quarter <select id="day" style="font:inherit;color:var(--ink);background:var(--bg);padding:6px;border:1px solid var(--mut);border-radius:4px"></select></label></div>
+<p class="say" id="say"></p></section>
+<div id="plot"></div>
+<p class="mut" style="font-size:14px;margin-top:6px">Value reported per 100 owed. Point at the chart or use the quarter menu to move through time. Select a manager below to highlight its line. A manager with several funds is shown as one, linked to the fund holding the most.</p>
+<div class="scroll"><table><thead><tr><th>Manager</th><th>Value per 100</th><th>Since last quarter</th><th>Loan held</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note" id="note" hidden></p>
+<h2>Widest gaps, latest quarter</h2>
+<p class="mut" id="gapsub"></p>
+<div class="scroll"><table><thead><tr><th>Company</th><th>Highest</th><th>Lowest</th><th>Gap</th><th>Managers</th></tr></thead><tbody id="gaps"></tbody></table></div>
+<h2>What a gap does and doesn't mean</h2>
+<div class="two">
+<div><h3>It isn't proof that someone is wrong</h3><p>Managers can hold slightly different loans to one company, and fair value is a judgement. Open both filings before drawing a conclusion.</p></div>
+<div><h3>It looked like a warning, then failed</h3><p>When managers disagreed by 5+ points, the highest value was cut 2.1 times as often within a year. On later data, disagreement did not improve forecasts beyond the loan's own price.</p></div>
+<div><h3>What is left out</h3><p>Undrawn credit lines, junior debt, foreign-currency loans, names shared by unrelated companies, and quarters where the debt is split into layers. Company matching is automatic, with the largest gaps checked by hand.</p></div>
+<div><h3>Who is covered</h3><p>Business development companies, the US funds that must publish every loan. Private funds holding the same loans don't appear.</p></div></div>
+<p style="margin-top:28px">Method, tests and code: <a href="https://github.com/IshanGite/trapdoor-marks">github.com/IshanGite/trapdoor-marks</a></p>
+<p><small>Built from SEC Business Development Company data sets, balance sheets to <span id="asof"></span>. Not investment advice. Not affiliated with the SEC or any manager shown.</small></p>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=d=>{const[y,m,x]=D.days[d].split('-');return +x+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]+' '+y},last=D.days.length-1;
+const NOTES={'Pluralsight':['Lenders took over the company in August 2024. The lines stop there because the debt that was left is split into layers that can\'t be compared.','https://www.bloomberg.com/news/articles/2024-08-22/blue-owl-led-private-debt-group-takes-ownership-of-pluralsight','Bloomberg, 22 August 2024']};
+const PICKS=[['Pluralsight','2023-12-31'],['PetVet Care Centers','2025-12-31'],['Medallia','2026-03-31'],['CDK Global (Central Parent)','2026-06-30']].filter(p=>D.b.some(b=>b.n===p[0]));
+let B,day,hi=[];
+const at=(b,d)=>b.s.map(([f,v])=>{const i=v.findIndex(x=>x[0]===d);return i<0?null:{f,m:v[i],p:i&&v[i-1][0]===d-1?v[i-1][1]:null}}).filter(Boolean).sort((x,y)=>y.m[1]-x.m[1]);
+const widest=b=>{let g=-1,r=0;for(let d=0;d<=last;d++){const a=at(b,d);if(a.length>1){const w=a[0].m[1]-a[a.length-1].m[1];if(w>=g){g=w;r=d}}}return r};
+function open(b,d){B=b;day=d;const a=at(b,d);hi=a.length>1?[a[0].f,a[a.length-1].f]:a.map(x=>x.f);$('name').textContent=b.n;
+ const ds=[...new Set(b.s.flatMap(s=>s[1].map(x=>x[0])))].sort((x,y)=>x-y);$('day').innerHTML=ds.map(x=>`<option value="${x}">${fmt(x)}</option>`).join('');
+ const n=NOTES[b.n];$('note').hidden=!n;if(n)$('note').innerHTML=`${n[0]} <a href="${n[1]}">${n[2]}</a>`;
+ document.querySelectorAll('#chips button').forEach(c=>c.setAttribute('aria-pressed',c.dataset.n===b.n));draw();table()}
+function table(){const a=at(B,day);$('day').value=day;
+ const t=a.length>1?a[0].m[1]-a[a.length-1].m[1]:0,nm=x=>`<b>${esc(D.firms[x.f])}</b>`;
+ $('say').innerHTML=a.length<2?`One manager reported this loan on ${fmt(day)}.`:t<1?`On ${fmt(day)}, all ${a.length} managers were within a point of each other.`:`On ${fmt(day)}, ${nm(a[0])} valued it at <b>${a[0].m[1].toFixed(1)}</b> and ${nm(a[a.length-1])} at <b>${a[a.length-1].m[1].toFixed(1)}</b>. The gap is ${t.toFixed(1)} points.`;
+ $('rows').innerHTML=a.map(x=>{const[,v,par,cik,ad]=x.m,c=x.p===null?'':(v-x.p),i=hi.indexOf(x.f);
+ return `<tr><td><span class="key" style="background:${i<0?'var(--rest)':i?'var(--b)':'var(--a)'}"></span><button class="lk" data-f="${x.f}" aria-pressed="${i>=0}">${esc(D.firms[x.f])}</button></td><td><b>${v.toFixed(1)}</b></td><td>${c===''?'<span class="mut">no earlier value</span>':(Math.abs(c)<.05?'0.0':(c>0?'+':'−')+Math.abs(c).toFixed(1))}</td><td>$${par.toFixed(1)}m</td><td><a href="https://www.sec.gov/Archives/edgar/data/${cik}/${ad.replace(/-/g,'')}/${ad}-index.htm">SEC filing</a></td></tr>`}).join('')}
+function draw(){const W=Math.max(300,$('plot').clientWidth),H=W<600?300:400,L=34,R=W<600?14:150,T=14,Bt=28,all=B.s.flatMap(s=>s[1].map(x=>x[1])),lo=Math.min(90,Math.floor(Math.min(...all)/10)*10),top=Math.max(102,Math.ceil(Math.max(...all)));
+ const x=d=>L+(W-L-R)*d/last,y=v=>T+(H-T-Bt)*(top-v)/(top-lo);let s='';
+ for(let v=lo;v<=100;v+=(100-lo>40?20:100-lo>20?10:5))s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+ D.days.forEach((t,d)=>{if(t.slice(5,7)==='12')s+=`<text x="${x(d)}" y="${H-6}" text-anchor="middle">${W<600?"Dec '"+t.slice(2,4):'Dec '+t.slice(0,4)}</text>`});
+ s+=`<line x1="${x(day)}" x2="${x(day)}" y1="${T}" y2="${H-Bt}" stroke="var(--mut)"/>`;
+ const line=(f,v,c,w)=>{let p='',pr=-9;v.forEach(m=>{p+=(m[0]===pr+1?'L':'M')+x(m[0]).toFixed(1)+' '+y(m[1]).toFixed(1);pr=m[0]});s+=`<path d="${p}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;v.forEach((m,i)=>{const alone=(!v[i-1]||v[i-1][0]!==m[0]-1)&&(!v[i+1]||v[i+1][0]!==m[0]+1);if(alone||m[0]===day)s+=`<circle cx="${x(m[0])}" cy="${y(m[1])}" r="${w>2?5:4}" fill="${c}" stroke="var(--bg)" stroke-width="2"/>`})};
+ B.s.filter(a=>!hi.includes(a[0])).forEach(([f,v])=>line(f,v,'var(--rest)',1.5));
+ [1,0].forEach(i=>{const a=B.s.find(z=>z[0]===hi[i]);if(a)line(a[0],a[1],i?'var(--b)':'var(--a)',2.5)});
+ const lab=hi.map((f,i)=>{const a=B.s.find(z=>z[0]===f),m=a&&a[1].find(z=>z[0]===day);return m&&{n:D.firms[f],v:m[1],y:y(m[1]),i}}).filter(Boolean);
+ if(lab.length===2&&Math.abs(lab[0].y-lab[1].y)<20){const u=lab[0].y<=lab[1].y?0:1,mid=(lab[0].y+lab[1].y)/2;lab[u].y=mid-10;lab[1-u].y=mid+10}
+ if(W>=600)lab.forEach(l=>{const right=x(day)<W-R-10||true;s+=`<text class="v" x="${x(day)+11}" y="${l.y+4}" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${esc(l.n)} ${l.v.toFixed(1)}</text>`});
+ $('plot').innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(B.n)}: value per 100 by manager and quarter. The table below has the numbers.">${s}<rect x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent"/></svg>`;
+ const mv=e=>{const r=$('plot').getBoundingClientRect(),d=Math.max(0,Math.min(last,Math.round((e.clientX-r.left-L)/(W-L-R)*last)));if(d!==day&&at(B,d).length){day=d;draw();table()}};$('plot').onpointermove=mv;$('plot').onpointerdown=mv}
+$('rows').onclick=e=>{const f=e.target.dataset.f;if(f===undefined)return;const n=+f;hi=hi.includes(n)?hi.filter(z=>z!==n):[n,...hi].slice(0,2);draw();table();const b=$('rows').querySelector(`[data-f="${n}"]`);b&&b.focus()};
+$('day').onchange=e=>{day=+e.target.value;const a=at(B,day);if(a.length>1)hi=[a[0].f,a[a.length-1].f];draw();table()};
+$('names').innerHTML=D.b.map(b=>`<option value="${esc(b.n)}">`).join('');
+const find=s=>{s=s.trim().toLowerCase();return s&&(D.b.find(b=>b.n.toLowerCase()===s)||null)};
+$('q').oninput=e=>{const b=find(e.target.value);if(b)open(b,widest(b))};
+$('q').onkeydown=e=>{if(e.key!=='Enter')return;const s=e.target.value.trim().toLowerCase(),b=find(s)||(s&&D.b.find(z=>z.n.toLowerCase().includes(s)));if(b){e.target.value=b.n;open(b,widest(b))}else if(s)$('say').textContent='No match. Only companies with three or more managers are listed.'};
+$('chips').innerHTML=PICKS.map(p=>`<button data-n="${esc(p[0])}">${esc(p[0].replace(/ \(.*/,''))}</button>`).join('');
+$('chips').onclick=e=>{const p=PICKS.find(z=>z[0]===e.target.dataset.n);if(p){$('q').value='';open(D.b.find(b=>b.n===p[0]),D.days.indexOf(p[1]))}};
+const G=D.b.map(b=>{const a=at(b,last);return{b,a,g:a.length>=3?a[0].m[1]-a[a.length-1].m[1]:-1}}).filter(z=>z.g>=0).sort((p,q)=>q.g-p.g);
+$('gapsub').textContent=`Of ${G.length} companies with at least three managers on ${fmt(last)}, these are the 15 where reported values are furthest apart.`;
+$('gaps').innerHTML=G.slice(0,15).map(z=>`<tr><td><button class="lk" data-n="${esc(z.b.n)}">${esc(z.b.n)}</button></td><td>${z.a[0].m[1].toFixed(1)} <span class="mut">${esc(D.firms[z.a[0].f])}</span></td><td>${z.a[z.a.length-1].m[1].toFixed(1)} <span class="mut">${esc(D.firms[z.a[z.a.length-1].f])}</span></td><td><b>${z.g.toFixed(1)}</b></td><td>${z.a.length}</td></tr>`).join('');
+$('gaps').onclick=e=>{const b=D.b.find(z=>z.n===e.target.dataset.n);if(b){open(b,last);$('name').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}};
+$('count').textContent=`This covers ${D.b.length} companies, ${D.firms.length} managers and ${D.note.marks.toLocaleString('en-US')} reported values, each linked to an SEC filing.`;$('asof').textContent=fmt(last);
+open(D.b.find(b=>b.n===PICKS[0][0]),D.days.indexOf(PICKS[0][1]));addEventListener('resize',draw);
+</script>
+</body></html>

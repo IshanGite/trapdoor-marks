@@ -176,3 +176,25 @@ def test_fund_score_finds_planted_signal_and_not_noise():
                                             "nav_change": w * x + rng.normal(size=40)}) for q, x in enumerate(s)])
     a, b = score.funds(mk(1.0), 2000), score.funds(mk(0.0), 2000)
     assert a["partial_ic"] < -0.5 and a["p_one_sided"] < 0.01 and b["p_one_sided"] > 0.05
+
+
+def _sched(rows):
+    d = [{"cik": c, "root": r, "ddate": Q[0], "adsh": f"a{c}", "name": "n", "raw_ident": i, "ident": i, "principal": p, "cost": k, "fair_value": v, "spread": s, "rate": None, "pik_rate": None,
+          "facility_class": "first_lien", "gated": True, "filed": Q[0]} for c, r, i, p, k, v, s in rows]
+    return pl.DataFrame(d, schema_overrides={"rate": pl.Float64, "pik_rate": pl.Float64, "spread": pl.Float64})
+
+
+def test_explorer_drops_rows_that_differ_for_other_reasons(monkeypatch):
+    from trapdoor.forecast import explorer as X
+    monkeypatch.setattr(X, "MIN_MANAGERS", 1), monkeypatch.setattr(X, "MIN_QUARTERS", 1)
+    s = _sched([(1, "acme co", "Acme Co First Lien", 1e7, 1e7, 9.9e6, 0.06), (2, "acme co", "Acme Co First Lien", 1e7, 1e7, 8.6e6, 0.06),
+                (2, "acme co", "Acme Co Delayed Draw", 5e6, 0.0, -1e5, 0.06), (3, "acme co", "Acme Co Second Lien", 1e7, 1e7, 6e6, 0.09), (4, "acme co", "Acme Co AUD", 1e7, 6.5e6, 6.5e6, 0.06),
+                (5, "split co", "Split Co 1", 1e7, 1e7, 9e6, 0.05), (5, "split co", "Split Co 2", 1e7, 1e7, 5e6, 0.05), (6, "split co", "Split Co", 1e7, 1e7, 9e6, 0.05)])
+    f, note = X.table(s, {i: f"m{i}" for i in range(1, 7)})
+    assert dict(f.select("firm", "px").iter_rows()) == pytest.approx({"m1": 99.0, "m2": 86.0})
+    assert note["layered_quarters_hidden"] == 1
+
+
+def test_display_name_prefers_the_filings_own_casing():
+    from trapdoor.forecast import explorer as X
+    assert X.display_name("petvet care centers", ["PETVET CARE CENTERS, LLC", "PetVet Care Centers, LLC 1"]) == "PetVet Care Centers"

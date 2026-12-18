@@ -1,6 +1,7 @@
 """python -m trapdoor.forecast walkforward
 python -m trapdoor.forecast nowcast                (needs a Tiingo key)
 python -m trapdoor.forecast relval FILE.zip [FILE.zip ...]   (after `implied`, whose tickers and cached prices it uses)
+python -m trapdoor.forecast explorer                (writes site/index.html)
 python -m trapdoor.forecast prepare FILE.zip [FILE.zip ...]  (releases newer than the pinned ones)
 python -m trapdoor.forecast freeze --asof 2026-09-30 --price-date 2027-01-08 --dest forecasts/2026-09-30 FILE.zip [...]
 python -m trapdoor.forecast score --published 2027-01-15 --dest forecasts/2026-09-30 FILE.zip [...]
@@ -18,7 +19,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import ingest, panel as panel_mod, quality as quality_mod
-from . import freeze, funds, implied, model, navlead, nowcast, positions, relval, score
+from . import explorer, freeze, funds, implied, model, navlead, nowcast, positions, relval, score
 
 ROOT = Path(__file__).resolve().parents[3]
 BDC, FORWARD, RESULTS = ROOT / "data" / "bdc", ROOT / "data" / "forward", ROOT / "results"
@@ -85,6 +86,22 @@ def run_relval(zips: list[Path], price_end: date = date(2026, 12, 17)) -> None:
     print(json.dumps(out, indent=1))
 
 
+def run_explorer() -> None:
+    from ..marks.cli import firm_map
+    quality = pl.read_parquet(BDC / "quality" / "*.parquet").unique(["adsh", "ddate"])
+    s = positions.schedules(pl.read_parquet(BDC / "panel" / "*.parquet"), quality, positions.LAST_OPEN_DATE)
+    f, note = explorer.table(s, firm_map())
+    data = explorer.payload(f, explorer.names(s, f["root"].unique().to_list()), note, positions.LAST_OPEN_DATE)
+    page = (ROOT / "site" / "template.html").read_text().replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("<", "\\u003c"))
+    (ROOT / "site" / "index.html").write_text(page)
+    for mode in ("light", "dark"):
+        (ROOT / "docs" / "img").mkdir(exist_ok=True)
+        (ROOT / "docs" / "img" / f"pluralsight-{mode}.svg").write_text(explorer.story_svg(
+            f, "pluralsight", date(2024, 6, 30), "Golub", "Ares", "Two lenders, one borrower, a 10-point disagreement",
+            "Pluralsight senior debt: value each manager reported to the SEC, per 100 owed", mode == "dark"))
+    print(note, len(page), "bytes")
+
+
 def prepare(zips: list[Path]) -> None:
     for d in ("panel", "quality"):
         (FORWARD / d).mkdir(parents=True, exist_ok=True)
@@ -134,6 +151,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("walkforward")
     sub.add_parser("nowcast")
+    sub.add_parser("explorer")
     i = sub.add_parser("implied")
     i.add_argument("--asof", type=date.fromisoformat, required=True)
     i.add_argument("--price-date", type=date.fromisoformat, required=True)
@@ -152,6 +170,8 @@ def main() -> None:
         x.add_argument("--dest", type=Path, required=True)
         x.add_argument("zips", nargs="+", type=Path)
     a = ap.parse_args()
+    if a.cmd == "explorer":
+        return run_explorer()
     if a.cmd == "prepare":
         return prepare(a.zips)
     if a.cmd == "freeze":

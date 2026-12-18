@@ -1,12 +1,59 @@
-# trapdoor-marks
+# TRAPDOOR
 
-**Do private-credit co-lenders' marks warn you about your own?** A 2x effect found in SEC filings, and what was
-left of it after testing.
+**A research engine for the private loans nobody can see a price for.** It rebuilds 1.25 million holding records from SEC
+filings, compares what rival lenders say the same company's debt is worth, and tests whether any of it predicts trouble.
 
-Business development companies (BDCs) report a fair value for every loan, every quarter. When several managers
-lend to the same borrower, their marks can be compared. This repository does that from public filings.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/pluralsight-dark.svg">
+  <img src="docs/img/pluralsight-light.svg" alt="Value of Pluralsight senior debt per 100 owed, by manager. In December 2023 Golub reported 99 and Ares 89. By June 2024 every manager was near 50.">
+</picture>
 
-## What survived and what did not
+In December 2023, Golub reported its Pluralsight loan at 99 cents on the dollar. Ares reported its own at 89. Six months later
+every lender was near 50, and in August 2024 the [lenders took the company over](https://www.bloomberg.com/news/articles/2024-08-22/blue-owl-led-private-debt-group-takes-ownership-of-pluralsight).
+
+That is one case, picked with hindsight. The question behind this repository is whether it happens **often enough to use**.
+Mostly it does not, and the tests below show exactly where each idea broke.
+
+## What it found
+
+| Question | Answer | Evidence |
+|---|---|---|
+| Does disagreement between lenders warn of a markdown? | **In old data, yes. As a forecast, no.** | 2.09x as many markdowns (95% CI 1.26–3.46), then no reliable gain out of sample |
+| Can a richer model predict which loans are cut next? | **It ranks better and still fails.** | AUC 0.74 against 0.68 over 97,959 loan-quarters, but its probabilities are no better |
+| Do public markets see it first? | **Once.** | All of the gain came from the 2026 Q1 software shock, so the model was not adopted |
+| Is a lender trading far below its reported value a bargain? | **No, a warning.** | Buying the discount failed; deeper discounts came before cuts in reported value (rank correlation −0.31, CI −0.42 to −0.20) |
+
+A fund's own recent cuts predict its next one about as well as the market discount does. Every result, including the ones that
+failed, is in [`docs/RESULTS.md`](docs/RESULTS.md) and [`docs/FORECAST.md`](docs/FORECAST.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[23 SEC releases<br/>pinned by SHA-256] --> B[1.25M holding rows<br/>199 funds]
+  B --> C{Adds up to the<br/>reported total?}
+  C --> D[Same borrower<br/>across lenders]
+  D --> E[Walk-forward<br/>forecasts]
+  F[Daily share prices] --> G[Loss implied by<br/>the discount]
+  E --> H[Frozen, hashed<br/>forecast files]
+  G --> H
+  H --> I[Scored once, when<br/>the next filings arrive]
+```
+
+- **No looking ahead.** Each forecast trains only on loans whose outcome was already known. Rebuilding every past date from what
+  had been filed by then moved no AUC by more than 0.0005.
+- **Judged against the dumb answer.** A model has to beat the loan's own price, not a coin flip. Intervals resample whole
+  borrowers, because the same company appears in many funds.
+- **Methods committed before results.** For the discount and market tests, the git history shows each specification before its score.
+- **Forecasts that cannot be edited.** The freeze tool refuses to overwrite, refuses uncommitted code and refuses partial market
+  data. The scorer refuses a file whose hash has changed.
+- **Messy data treated as the main problem.** Filings repeat loans, list subtotals, change formats between years, and report undrawn
+  credit lines in ways that look like 60-cent loans. Known defects are listed in [`docs/ERRATA.md`](docs/ERRATA.md).
+
+**Next:** quarterly forecasts published before most funds report, starting in January 2027. The rules are drafted in
+[`specs/F1_DRAFT.yaml`](specs/F1_DRAFT.yaml). Nothing has been forecast live yet.
+
+## Study 1 in detail: what survived and what did not
 
 Follow the manager with the **highest** mark on a borrower's senior debt. Does its own mark fall 5+ points within
 a year more often when a co-lender marks far below it?
@@ -33,15 +80,6 @@ cannot show that spread of opinion matters in itself.
 
 Details: [`docs/RESULTS.md`](docs/RESULTS.md). Known defects, including in the pre-registration:
 [`docs/ERRATA.md`](docs/ERRATA.md).
-
-## Forecasting markdowns (new, exploratory)
-
-A walk-forward model of which near-par loans get marked down next. A richer model ranks better one quarter ahead
-(AUC 0.74 against 0.68) but **fails** the log-loss test against own price alone, and every version missed the size of
-the 2026 Q1 software shock.
-
-Buying listed lenders that look cheap against their loans **lost money** in an exploratory test. Deep discounts came
-before further cuts in the funds' own reported value instead, though a fund's own recent cuts predict that about as well. Details: [`docs/FORECAST.md`](docs/FORECAST.md).
 
 ## Pre-registration
 
