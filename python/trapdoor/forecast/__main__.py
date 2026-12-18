@@ -89,7 +89,7 @@ def run_relval(zips: list[Path], price_end: date = date(2026, 12, 17)) -> None:
 def run_explorer() -> None:
     from ..marks.cli import firm_map
     quality = pl.read_parquet(BDC / "quality" / "*.parquet").unique(["adsh", "ddate"])
-    s = positions.schedules(pl.read_parquet(BDC / "panel" / "*.parquet"), quality, positions.LAST_OPEN_DATE)
+    s = positions.schedules(pl.read_parquet(BDC / "panel" / "*.parquet"), quality, positions.LAST_OPEN_DATE, row_keys=False)
     f, note = explorer.table(s, firm_map())
     data = explorer.payload(f, explorer.names(s, f["root"].unique().to_list()), note, positions.LAST_OPEN_DATE)
     page = (ROOT / "site" / "template.html").read_text().replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("<", "\\u003c"))

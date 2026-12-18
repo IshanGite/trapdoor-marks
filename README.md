@@ -21,7 +21,7 @@ Mostly it does not, and the tests below show exactly where each idea broke.
 | Question | Answer | Evidence |
 |---|---|---|
 | Does disagreement between lenders warn of a markdown? | **In old data, yes. As a forecast, no.** | 2.09x as many markdowns (95% CI 1.26–3.46), then no reliable gain out of sample |
-| Can a richer model predict which loans are cut next? | **It ranks better and still fails.** | AUC 0.74 against 0.68 over 97,959 loan-quarters, but its probabilities are no better |
+| Can a richer model predict which loans are cut next? | **It ranks better and still fails.** | AUC 0.73 against 0.67 over 125,873 loan-quarters, but its probabilities are no better |
 | Do public markets see it first? | **Once.** | All of the gain came from the 2026 Q1 software shock, so the model was not adopted |
 | Is a lender trading far below its reported value a bargain? | **No, a warning.** | Buying the discount failed; deeper discounts came before cuts in reported value (rank correlation −0.31, CI −0.42 to −0.20) |
 
@@ -43,7 +43,7 @@ flowchart LR
 ```
 
 - **No looking ahead.** Each forecast trains only on loans whose outcome was already known. Rebuilding every past date from what
-  had been filed by then moved no AUC by more than 0.0005.
+  had been filed by then moved no AUC by more than 0.0001.
 - **Judged against the dumb answer.** A model has to beat the loan's own price, not a coin flip. Intervals resample whole
   borrowers, because the same company appears in many funds.
 - **Methods committed before results.** For the discount and market tests, each specification was committed before its score

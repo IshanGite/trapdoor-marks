@@ -64,8 +64,10 @@ def qend(col: pl.Expr, q: int) -> pl.Expr:
     return col.dt.offset_by(f"{3 * q}mo").dt.month_end()
 
 
-def schedules(panel: pl.DataFrame, quality: pl.DataFrame, cutoff: date) -> pl.DataFrame:
-    """Loan rows of the first filing for each BDC and quarter-end (own period only, never a later comparative)."""
+def schedules(panel: pl.DataFrame, quality: pl.DataFrame, cutoff: date, row_keys: bool = True) -> pl.DataFrame:
+    """Loan rows of the first filing for each BDC and quarter-end (own period only, never a later comparative).
+
+    `row_keys=False` keeps only names that can be compared across BDCs."""
     d = panel.filter(pl.col("is_loan_row") & (pl.col("ddate") == pl.col("period")) & (pl.col("ddate") <= cutoff)
                      & pl.col("ddate").dt.month().is_in([3, 6, 9, 12]) & (pl.col("ddate") == pl.col("ddate").dt.month_end()))
     d = d.unique(["adsh", "ddate", "ident"], keep="first", maintain_order=True)
@@ -75,12 +77,43 @@ def schedules(panel: pl.DataFrame, quality: pl.DataFrame, cutoff: date) -> pl.Da
     d = d.join(first, on=["cik", "ddate", "adsh"]).join(ok, on=["adsh", "ddate"], how="left").with_columns(pl.col("gated").fill_null(False))
     d = d.filter(~pl.col("ident").str.contains(STRUCTURED))
     d = repair.fix_idents(repair.fix_spreads(d.with_columns(pl.col("ident").alias("raw_ident"))))
-    names = d.select("ident").unique().with_columns(pl.col("ident").map_elements(_root_of, return_dtype=pl.String).alias("root"))
-    return d.with_columns(facility_class(pl.col("ident")).alias("facility_class")).join(names, on="ident").drop_nulls("root")
+    names = d.select("ident").unique().with_columns(pl.col("ident").map_elements(_root_of if row_keys else _shared_root_of, return_dtype=pl.String).alias("root"))
+    parsed = d.join(names, on="ident").drop_nulls("root")
+    fallback = pl.col("ident").is_in([i for i in names["ident"].to_list() if match.borrower_key(i) is None])
+    parsed = parsed.filter(~(fallback & (pl.len().over("cik", "ddate", "root") > HEADING_ROWS)))
+    return parsed.with_columns(facility_class(pl.col("ident")).alias("facility_class"))
+
+
+HEADING_ROWS = 12   # a row_key shared by more rows than this in one filing is a heading the parser did not know, not a borrower
+# For filers that put the whole schedule row in the identifier: drop the headings in front, cut where the loan terms start.
+_BEFORE_NAME = re.compile(r"(?i)^(?:.*\bissuer name\s+|(?:inv in )?\w+ (?:ptfl|prtfl) (?:cmp|comp) (?:invs (?:.*?\blien\b.*?\binvestments\b\s+)?|\w+\s+)|(?:portco\.? )?(?:nc/?na|c/?na) inv(?:estments)?\.? (?:1st|2nd) lien/(?:sl|secured loans) )")
+# "Investment Debt Investments 135.07% United States 128.70% 1st Lien 122.20% Name Industry ...": drop up to the last heading percentage.
+_PCT_HEADINGS = re.compile(r"(?i)^(?:investments? )?(?:debt )?investments?[\s\-]*\d+(?:\.\d+)?%(?:[\s\-]*[a-z0-9/\-\. ]{0,50}?(?:\(\d+\))?[\s\-]*\d+(?:\.\d+)?%)*[\s\-]*")
+_HEADINGS = re.compile(r"^.*\d\.\d%[\s\-]+(?=.*\bIndustry\b)")
+_HEADINGS = re.compile(r"(?i)^(?:(?:investments(?=non)|investments?|non[- ]?controlled|non[- ]?affiliated?|affiliated?|controlled|portfolio company|debt|securities|united states)\b[\s/\-–—:,]*)+")
+_TERMS = re.compile(r"(?i)\s*(?:\||\b(?:industry|type of investment|(?:investment )?(?:first|second|1st|2nd)[- ]lien|senior secured|secured loan|unitranche|"
+                    r"subordinated|reference rate|interest rate|investment date|investment type|instrument|type(?= (?:term|delayed|revolv|first))|acquisition(?= \d)|maturity)\b|- (?:un)?funded\b)")
+
+
+def row_key(ident: str) -> str | None:
+    """A key for a schedule row, or None. It may keep the industry heading in front of the name, so it follows a loan
+    within one BDC but does not match the same borrower across BDCs."""
+    s = _HEADINGS.sub("", _PCT_HEADINGS.sub("", _BEFORE_NAME.sub("", ident)))
+    cut = _TERMS.search(s)
+    if not cut or "portfolio companies" in s[:cut.start()].lower():   # a section heading, not a name
+        return None
+    toks = [t for t in re.sub(r"[^a-z0-9]+", " ", s[:cut.start()].lower()).split() if t not in match.STOP]
+    key = " ".join(toks)
+    return key if len(key) >= 3 and len(toks) <= 16 else None
+
+
+def _shared_root_of(ident: str) -> str | None:
+    k = match.borrower_key(ident)
+    return root(k) if k else None
 
 
 def _root_of(ident: str) -> str | None:
-    k = match.borrower_key(ident)
+    k = match.borrower_key(ident) or row_key(ident)
     return root(k) if k else None
 
 

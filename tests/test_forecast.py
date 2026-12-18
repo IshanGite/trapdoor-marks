@@ -198,3 +198,25 @@ def test_explorer_drops_rows_that_differ_for_other_reasons(monkeypatch):
 def test_display_name_prefers_the_filings_own_casing():
     from trapdoor.forecast import explorer as X
     assert X.display_name("petvet care centers", ["PETVET CARE CENTERS, LLC", "PetVet Care Centers, LLC 1"]) == "PetVet Care Centers"
+
+
+@pytest.mark.parametrize("ident,key", [
+    ("Debt Investments IT Services Crewline Buyer, Inc. (New Relic) First Lien Term Loan Ref SOFR(Q) Spread 6.75% Maturity 11/8/2030", "it services crewline new relic"),
+    ("Debt Investments, Application Software, Alchemer LLC, Senior Secured, May 2028, 1-month SOFR + 8.14%", "application software alchemer"),
+    ("Investment Debt Investments  135.07% United States  128.70% 1st Lien/Senior Secured Debt  122.20% Air Comm Corporation, LLC Industry Aerospace", "air comm"),
+    ("Investments in Non-Controlled, Non-Affiliated Portfolio Companies First Lien Secured Debt Issuer Name AFC-Dell Holding Corp. - Funded Revolver", "afc dell"),
+    ("Investments in Non-Controlled, Non-Affiliated Portfolio Companies First Lien Secured Debt", None),
+])
+def test_name_is_read_out_of_a_whole_schedule_row(ident, key):
+    assert P._root_of(ident) == key
+    assert P._shared_root_of(ident) is None                   # never used to compare across funds
+
+
+def test_a_heading_shared_by_many_rows_is_not_a_borrower():
+    day = date(2025, 12, 31)
+    def rows(industry, n):
+        return [{"cik": 1, "adsh": "a", "ddate": day, "period": day, "filed": day, "is_loan_row": True, "spread": 0.05,
+                 "ident": f"Debt Investments {industry} Acme First Lien Term Loan {i}"} for i in range(n)]
+    panel = pl.DataFrame(rows("Software", P.HEADING_ROWS) + rows("Insurance", P.HEADING_ROWS + 1))
+    s = P.schedules(panel, pl.DataFrame({"adsh": ["a"], "ddate": [day], "status": ["ok"]}), day)
+    assert s["root"].unique().to_list() == ["software acme"] and s.height == P.HEADING_ROWS
