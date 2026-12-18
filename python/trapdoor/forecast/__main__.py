@@ -151,6 +151,7 @@ def run_gap(asof: date) -> None:
     panel, quality = everything()
     t, meta = gap.compute(panel, quality, pl.read_parquet(ROOT / "data" / "implied.parquet"), asof)
     t.write_parquet(ROOT / "data" / "gap.parquet")   # not committed: derived from licensed price data
+    (ROOT / "data" / "gap.json").write_text(json.dumps(meta, indent=1))
     with pl.Config(tbl_rows=60, tbl_cols=12):
         print(t.select("ticker", "thin", *[(pl.col(c) * 100).round(1) for c in ("coverage", "low_share", "markdown_p", "forecast_loss", "implied_loss", "breakeven_share")]))
     print(json.dumps(meta, indent=1))
