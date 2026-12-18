@@ -135,3 +135,12 @@ def test_split_factor_restates_nav():
     p = pl.DataFrame({"date": [date(2024, 4, 4), date(2024, 4, 5), date(2024, 4, 8)], "close": [10.0, 20.2, 20.0], "adjClose": [20.0, 20.2, 20.0]})
     assert R.split_factor(p, date(2024, 3, 31), date(2024, 6, 14)) == pytest.approx(2.0)
     assert R.split_factor(p, date(2024, 4, 5), date(2024, 6, 14)) == 1.0
+
+
+def test_navlead_partial_ic_finds_signal_beyond_controls():
+    from trapdoor.forecast import navlead as N
+    rng = np.random.default_rng(3)
+    c, s = rng.normal(size=400), rng.normal(size=400)
+    g = pl.DataFrame({"c": c, "discount": c + s, "only_c": c + rng.normal(size=400) * 0.1, "both": c - s})
+    assert abs(N.partial_ic(g, "only_c", ["c"])) < 0.15
+    assert N.partial_ic(g, "both", ["c"]) < -0.8

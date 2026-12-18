@@ -14,7 +14,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import ingest
-from . import funds, implied, model, nowcast, positions, relval
+from . import funds, implied, model, navlead, nowcast, positions, relval
 
 ROOT = Path(__file__).resolve().parents[3]
 BDC, RESULTS = ROOT / "data" / "bdc", ROOT / "results"
@@ -69,13 +69,14 @@ def implied_losses(zips: list[Path], asof: date, price_date: date, start: date =
 
 
 def run_relval(zips: list[Path], price_end: date = date(2026, 12, 17)) -> None:
-    f = funds.check(funds.history(zips)).filter(pl.col("ddate") <= relval.LAST_RETURN_START)
+    hist = funds.check(funds.history(zips)).filter(pl.col("ddate") <= navlead.LAST_OUTCOME)
+    f = hist.filter(pl.col("ddate") <= relval.LAST_RETURN_START)
     q = funds.quality(pl.read_parquet(BDC / "panel" / "*.parquet"), relval.LAST_RETURN_START)
     t = pl.read_parquet(ROOT / "data" / "implied.parquet").select("cik", "ticker")
     api = implied.Tiingo(ROOT / "data" / "prices")
     px = {k: api.daily(k, date(2022, 9, 1), price_end) for k in t["ticker"]}
     d = relval.add_returns(relval.add_signals(relval.panel(f, q, t, px)), px)
-    out = {"power": relval.power(d.group_by("ddate").len().sort("ddate")["len"].to_list())} | relval.evaluate(d)
+    out = {"power": relval.power(d.group_by("ddate").len().sort("ddate")["len"].to_list())} | relval.evaluate(d) | {"nav_lead": navlead.evaluate(navlead.attach(d, hist, px))}
     (ROOT / "data" / "relval.json").write_text(json.dumps(out, indent=1))   # not committed: derived from licensed price data
     print(json.dumps(out, indent=1))
 
