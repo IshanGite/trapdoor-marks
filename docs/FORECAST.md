@@ -50,7 +50,7 @@ reported; 901 one-quarter cases were set aside by this rule in a version that st
 ## Do public markets help? Inconclusive
 
 `results/forecast_nowcast.json`; rebuild with `python -m trapdoor.forecast nowcast` (needs a Tiingo key). The specification
-was committed before it was scored (`ca8e4bc`), but a software flag was chosen knowing that 2026 Q1 was a software shock.
+was committed before it was scored (`9f4a328`), but a software flag was chosen knowing that 2026 Q1 was a software shock.
 
 Year-end marks reach EDGAR weeks after the quarter closes, so a forecast made in between can use the quarter's public
 returns. The `nowcast` model adds a software flag, a senior-loan ETF return, and the flag times a software-equity ETF return.
@@ -81,7 +81,7 @@ stays local because it is derived from licensed price data.
 
 `python -m trapdoor.forecast relval`. Listed funds with a usable balance sheet and loan table, trading $2m+ a day:
 251 fund-quarters, 30 funds, 11 quarter-ends from June 2023 to December 2025. Prices are read 75 days after quarter-end, once
-the filing is public. Each specification was committed before its result existed (`3ad945a`, `7d3e86c`). Output stays local;
+the filing is public. Each specification was committed before its result existed (`9813419`, `0c4406a`). Output stays local;
 the summary statistics are below.
 
 **R1, buying cheap funds: failed.** The signal was the part of the discount that the fund's loans do not explain.
@@ -114,6 +114,10 @@ rather than confirming it. Negative means a deeper discount comes before a large
 - NAV also falls when a fund pays out more than it earns, so this is not purely credit loss.
 - Only funds listed today are included. Five to six funds whose filings repeat loans or list subtotals are left out.
 - Eleven dates is few, and the same funds recur, so intervals over dates are likely too narrow.
+
+**On commit order.** Commit dates are set by the author, so the history is a claim about order and not proof of it. It was also
+rewritten once, on 2026-12-18, to remove commit-message trailers and some market returns derived from licensed prices. No code,
+specification or reported score changed. The registered forecasts below will rely on public push times instead.
 
 ## Forecasts fixed in advance (not started)
 

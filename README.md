@@ -11,6 +11,8 @@ filings, compares what rival lenders say the same company's debt is worth, and t
 In December 2023, Golub reported its Pluralsight loan at 99 cents on the dollar. Ares reported its own at 89. Six months later
 every lender was near 50, and in August 2024 the [lenders took the company over](https://www.bloomberg.com/news/articles/2024-08-22/blue-owl-led-private-debt-group-takes-ownership-of-pluralsight).
 
+**[Explore 330 borrowers and 41 managers →](https://ishangite.github.io/trapdoor-marks/)** Every value links to an SEC filing.
+
 That is one case, picked with hindsight. The question behind this repository is whether it happens **often enough to use**.
 Mostly it does not, and the tests below show exactly where each idea broke.
 
@@ -44,7 +46,8 @@ flowchart LR
   had been filed by then moved no AUC by more than 0.0005.
 - **Judged against the dumb answer.** A model has to beat the loan's own price, not a coin flip. Intervals resample whole
   borrowers, because the same company appears in many funds.
-- **Methods committed before results.** For the discount and market tests, the git history shows each specification before its score.
+- **Methods committed before results.** For the discount and market tests, each specification was committed before its score
+  (commit dates are self-reported; see [the note](docs/FORECAST.md)).
 - **Forecasts that cannot be edited.** The freeze tool refuses to overwrite, refuses uncommitted code and refuses partial market
   data. The scorer refuses a file whose hash has changed.
 - **Messy data treated as the main problem.** Filings repeat loans, list subtotals, change formats between years, and report undrawn
