@@ -100,3 +100,38 @@ def test_frozen_forecast_is_never_rewritten(tmp_path):
     (tmp_path / "f").mkdir()
     with pytest.raises(FileExistsError):
         freeze.write(pl.DataFrame({"a": [1]}), {}, {}, tmp_path / "f", tmp_path)
+
+
+def test_relval_residual_ignores_what_the_book_explains():
+    from trapdoor.forecast import relval as R
+    rng = np.random.default_rng(1)
+    n = 30
+    x = rng.uniform(0, 1, (n, 5))
+    extra = np.zeros(n)
+    extra[3] = -0.5                                     # one fund is cheap for no reason in its book
+    d = pl.DataFrame({b: x[:, i] for i, b in enumerate(R.BOOK)}).with_columns(pl.Series("log_prem", -0.8 * np.clip(x[:, 0], *np.quantile(x[:, 0], [0.05, 0.95])) + extra), pl.lit(Q[0]).alias("ddate"))
+    assert R.add_signals(d)["residual"].arg_max() == 3
+
+
+def test_relval_never_computes_reserved_returns():
+    from trapdoor.forecast import relval as R
+    d = pl.DataFrame({"ddate": [date(2026, 3, 31)], "ticker": ["X"], "form": [date(2026, 6, 15)]})
+    assert R.add_returns(d, {"X": pl.DataFrame({"date": [date(2026, 6, 15)], "adjClose": [1.0]})}).height == 0
+
+
+def test_formation_waits_75_days():
+    from trapdoor.forecast import relval as R
+    assert R.formation(date(2024, 3, 31), [date(2024, 6, 13), date(2024, 6, 14), date(2024, 6, 17)]) == date(2024, 6, 14)
+
+
+def test_long_short_charges_costs():
+    from trapdoor.forecast import relval as R
+    d = pl.DataFrame({"ddate": [Q[0]] * 3, "cik": [1, 2, 3], "s": [0.0, 1.0, 2.0], "ret": [0.0, 0.0, 0.0]})
+    assert R.long_short(d, "s")[0] == pytest.approx(-(2 * R.COST + R.BORROW / 4))
+
+
+def test_split_factor_restates_nav():
+    from trapdoor.forecast import relval as R
+    p = pl.DataFrame({"date": [date(2024, 4, 4), date(2024, 4, 5), date(2024, 4, 8)], "close": [10.0, 20.2, 20.0], "adjClose": [20.0, 20.2, 20.0]})
+    assert R.split_factor(p, date(2024, 3, 31), date(2024, 6, 14)) == pytest.approx(2.0)
+    assert R.split_factor(p, date(2024, 4, 5), date(2024, 6, 14)) == 1.0

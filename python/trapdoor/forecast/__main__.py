@@ -1,5 +1,6 @@
 """python -m trapdoor.forecast walkforward
 python -m trapdoor.forecast nowcast                (needs a Tiingo key)
+python -m trapdoor.forecast relval FILE.zip [FILE.zip ...]   (after `implied`, whose tickers and cached prices it uses)
 python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]"""
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import ingest
-from . import implied, model, nowcast, positions
+from . import funds, implied, model, nowcast, positions, relval
 
 ROOT = Path(__file__).resolve().parents[3]
 BDC, RESULTS = ROOT / "data" / "bdc", ROOT / "results"
@@ -67,6 +68,18 @@ def implied_losses(zips: list[Path], asof: date, price_date: date, start: date =
     return r
 
 
+def run_relval(zips: list[Path], price_end: date = date(2026, 12, 17)) -> None:
+    f = funds.check(funds.history(zips)).filter(pl.col("ddate") <= relval.LAST_RETURN_START)
+    q = funds.quality(pl.read_parquet(BDC / "panel" / "*.parquet"), relval.LAST_RETURN_START)
+    t = pl.read_parquet(ROOT / "data" / "implied.parquet").select("cik", "ticker")
+    api = implied.Tiingo(ROOT / "data" / "prices")
+    px = {k: api.daily(k, date(2022, 9, 1), price_end) for k in t["ticker"]}
+    d = relval.add_returns(relval.add_signals(relval.panel(f, q, t, px)), px)
+    out = {"power": relval.power(d.group_by("ddate").len().sort("ddate")["len"].to_list())} | relval.evaluate(d)
+    (ROOT / "data" / "relval.json").write_text(json.dumps(out, indent=1))   # not committed: derived from licensed price data
+    print(json.dumps(out, indent=1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m trapdoor.forecast")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -76,7 +89,11 @@ def main() -> None:
     i.add_argument("--asof", type=date.fromisoformat, required=True)
     i.add_argument("--price-date", type=date.fromisoformat, required=True)
     i.add_argument("zips", nargs="+", type=Path)
+    v = sub.add_parser("relval")
+    v.add_argument("zips", nargs="+", type=Path)
     a = ap.parse_args()
+    if a.cmd == "relval":
+        return run_relval(a.zips)
     if a.cmd in ("walkforward", "nowcast"):
         {"walkforward": walkforward, "nowcast": run_nowcast}[a.cmd]()
         return
