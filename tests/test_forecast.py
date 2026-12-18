@@ -1,0 +1,79 @@
+from datetime import date
+
+import numpy as np
+import polars as pl
+import pytest
+
+from trapdoor.forecast import implied, model, positions as P
+
+Q = [date(2024, 3, 31), date(2024, 6, 30), date(2024, 9, 30)]
+
+
+def test_link_names_joins_renames_but_not_coexisting_names():
+    m = P.link_names({"pluralsight application software": {Q[0]}, "pluralsight": {Q[1], Q[2]},
+                      "phoenix newco": {Q[0]}, "phoenix newco two": {Q[0], Q[1]}, "cop": {Q[0]}, "cop hometown": {Q[1]}})
+    assert m["pluralsight application software"] == "pluralsight"
+    assert m["phoenix newco two"] == "phoenix newco two"   # on the same schedule: two borrowers
+    assert m["cop hometown"] == "cop hometown"             # a short one-word root is not safe
+
+
+def test_root_strips_instrument_words():
+    assert P.root("b2b packaging delayed draw") == "b2b packaging"
+    assert P.root("medlearning term loan one march 26") == "medlearning one"
+    assert P.root("troon golf l l c") == "troon golf"
+
+
+def _outcome(p1, f1, present=True, filed=True):
+    start = pl.DataFrame({"cik": [1], "borrower": ["a"], "ddate": [Q[0]], "px": [99.0], "fc": [100.0]})
+    row = {"cik": [1], "borrower": ["a"], "ddate": [Q[1]]}
+    empty = pl.DataFrame(schema={"cik": pl.Int64, "borrower": pl.String, "ddate": pl.Date, "px": pl.Float64, "fc": pl.Float64})
+    later = pl.DataFrame({**row, "px": [p1], "fc": [f1]}) if p1 is not None else empty
+    pres = pl.DataFrame(row) if present else empty.select("cik", "borrower", "ddate")
+    fl = pl.DataFrame({"cik": [1], "ddate": [Q[1]]}) if filed else empty.select("cik", "ddate")
+    return P.outcomes(start, later, pres, fl, 1).row(0, named=True)
+
+
+def test_outcome_states():
+    assert _outcome(90.0, 91.0)["state"] == "markdown"
+    assert _outcome(98.0, 99.0)["state"] == "held"
+    r = _outcome(60.0, 100.0)                                # par jumped, value against cost did not move
+    assert r["state"] == "held" and r["unconfirmed"]
+    assert _outcome(None, None, present=False)["state"] == "exit"
+    assert _outcome(None, None, present=True)["state"] == "censored"
+    assert _outcome(None, None, present=False, filed=False)["state"] == "censored"
+
+
+def test_reserved_dates_are_refused():
+    with pytest.raises(ValueError):
+        P.build(pl.DataFrame(), pl.DataFrame(), 1, last_start=date(2026, 3, 31))
+
+
+def test_logit_recovers_coefficients():
+    rng = np.random.default_rng(0)
+    x = np.column_stack([np.ones(40000), rng.normal(size=40000)])
+    y = (rng.random(40000) < model.sigmoid(x @ np.array([-3.0, 0.8]))).astype(float)
+    assert np.allclose(model.fit_logit(x, y, ridge=0.0), [-3.0, 0.8], atol=0.06)
+
+
+def test_walk_forward_trains_only_on_closed_windows(monkeypatch):
+    qs = [date(2023, 3, 31), date(2023, 6, 30), date(2023, 9, 30), date(2023, 12, 31)]
+    d = pl.DataFrame({"ddate": [q for q in qs for _ in range(100)], "y": [i % 2 == 0 for _ in qs for i in range(100)]})
+    seen = []
+    monkeypatch.setattr(model, "predict", lambda tr, te: seen.append((te["ddate"][0], tr["ddate"].max())) or {"own": np.zeros(te.height)})
+    model.walk_forward(d, h=2, min_train_events=1)
+    assert seen == [(qs[2], qs[0]), (qs[3], qs[1])]
+
+
+def test_auc_handles_ties():
+    assert model.auc(np.array([True, False, True, False]), np.ones(4)) == 0.5
+
+
+def test_implied_loss_scales_discount_by_leverage():
+    f = pl.DataFrame({"cik": [1, 2], "navps": [10.0, 10.0], "nav": [100.0, 100.0], "investments": [200.0, 100.0], "cost": [200.0, 100.0]})
+    r = implied.implied_loss(f, pl.DataFrame({"cik": [1, 2], "ticker": ["LEV", "UNL"], "price": [8.0, 8.0]}))
+    assert dict(r.select("ticker", "implied_loss").iter_rows()) == pytest.approx({"LEV": 0.10, "UNL": 0.20})
+
+
+def test_common_ticker_is_the_first_listed():
+    j = {"fields": ["cik", "name", "ticker", "exchange"], "data": [[7, "C", "CION", "NYSE"], [7, "C", "CICB", "NYSE"]]}
+    assert implied.common_tickers(j, [7])["ticker"].to_list() == ["CION"]

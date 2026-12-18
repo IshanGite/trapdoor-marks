@@ -34,6 +34,12 @@ cannot show that spread of opinion matters in itself.
 Details: [`docs/RESULTS.md`](docs/RESULTS.md). Known defects, including in the pre-registration:
 [`docs/ERRATA.md`](docs/ERRATA.md).
 
+## Forecasting markdowns (new, exploratory)
+
+A walk-forward model of which near-par loans get marked down next. A richer model ranks better one quarter ahead
+(AUC 0.74 against 0.68) but **fails** the log-loss test against own price alone, and every version missed the size of
+the 2026 Q1 software shock. Details: [`docs/FORECAST.md`](docs/FORECAST.md).
+
 ## Pre-registration
 
 The 2.09x claim was registered as **M1** ([`specs/M1.yaml`](specs/M1.yaml)) to be tested on start dates from

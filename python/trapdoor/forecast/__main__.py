@@ -1,0 +1,78 @@
+"""python -m trapdoor.forecast walkforward
+python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import tempfile
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+
+from ..marks import ingest
+from . import implied, model, positions
+
+ROOT = Path(__file__).resolve().parents[3]
+BDC, RESULTS = ROOT / "data" / "bdc", ROOT / "results"
+
+
+def walkforward() -> None:
+    panel = pl.read_parquet(BDC / "panel" / "*.parquet")
+    quality = pl.read_parquet(BDC / "quality" / "*.parquet").unique(["adsh", "ddate"])
+    out = {}
+    for h in (1, 4):
+        d = positions.build(panel, quality, h)
+        out[f"h{h}_states"] = dict(d["state"].value_counts(normalize=True).sort("state").iter_rows())
+        for name, keep in (("exit_is_no_event", True), ("exit_dropped", False)):
+            out[f"h{h}_{name}"] = model.score(model.walk_forward(model.label(d, keep), h))
+            g = out[f"h{h}_{name}"]["gain_full_over_own"]
+            print(h, name, {m: round(v.get("auc", 0.5), 3) for m, v in out[f"h{h}_{name}"]["models"].items()}, "gain", round(g["mean"], 5), g["ci95_borrower"])
+    (RESULTS / "forecast_walkforward.json").write_text(json.dumps(out, indent=1))
+
+
+def implied_losses(zips: list[Path], asof: date, price_date: date, start: date = date(2022, 9, 1)) -> pl.DataFrame:
+    from .._shared.sec import SecClient
+    parts = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for z in zips:
+            parts.append(implied.fund_level(ingest.extract(z, Path(tmp) / z.stem), asof))
+        SecClient().download("https://www.sec.gov/files/company_tickers_exchange.json", Path(tmp) / "t.json")
+        funds = implied.combine(parts)
+        tick = implied.common_tickers(json.loads((Path(tmp) / "t.json").read_text()), funds["cik"].to_list())
+    api, rows = implied.Tiingo(ROOT / "data" / "prices"), []
+    for cik, t in tick.iter_rows():
+        p = api.daily(t, start, price_date)
+        if p is not None and p["date"][-1] == price_date:   # a stale last price is a halted or delisted stock
+            rows.append((cik, t, p["close"][-1], float((p["volume"] * p["close"]).tail(60).mean()) / 1e6))
+    prices = pl.DataFrame(rows, schema=["cik", "ticker", "price", "adv_musd"], orient="row")
+    r = implied.implied_loss(funds, prices)
+    print("listed, not computed:", sorted(set(tick["ticker"]) - set(r["ticker"])))
+    return r
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="python -m trapdoor.forecast")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("walkforward")
+    i = sub.add_parser("implied")
+    i.add_argument("--asof", type=date.fromisoformat, required=True)
+    i.add_argument("--price-date", type=date.fromisoformat, required=True)
+    i.add_argument("zips", nargs="+", type=Path)
+    a = ap.parse_args()
+    if a.cmd == "walkforward":
+        walkforward()
+        return
+    r = implied_losses(a.zips, a.asof, a.price_date)
+    out = ROOT / "data" / "implied.parquet"   # not committed: derived from licensed price data
+    r.write_parquet(out)
+    liquid = r.filter(pl.col("adv_musd") >= 2)
+    with pl.Config(tbl_rows=60, tbl_cols=12):
+        print(r.select("ticker", "price", "navps", *[(pl.col(c) * 100).round(1) for c in ("premium", "already_marked", "implied_loss")], pl.col("assets_per_nav").round(2), pl.col("adv_musd").round(1)))
+    for n, x in (("all", r), ("trades $2m+/day", liquid)):
+        print(n, x.height, {c: round(x[c].median() * 100, 1) for c in ("premium", "implied_loss", "already_marked")})
+
+
+if __name__ == "__main__":
+    main()
