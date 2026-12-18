@@ -5,7 +5,8 @@ python -m trapdoor.forecast explorer                (writes site/index.html)
 python -m trapdoor.forecast prepare FILE.zip [FILE.zip ...]  (releases newer than the pinned ones)
 python -m trapdoor.forecast freeze --asof 2026-09-30 --price-date 2027-01-08 --dest forecasts/2026-09-30 FILE.zip [...]
 python -m trapdoor.forecast score --published 2027-01-15 --dest forecasts/2026-09-30 FILE.zip [...]
-python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]"""
+python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]
+python -m trapdoor.forecast gap --asof 2026-09-30    (after `implied`; forecast loss beside implied loss, kept local)"""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import ingest, panel as panel_mod, quality as quality_mod
-from . import explorer, freeze, funds, implied, model, navlead, nowcast, positions, relval, score
+from . import explorer, freeze, funds, gap, implied, model, navlead, nowcast, positions, relval, score
 
 ROOT = Path(__file__).resolve().parents[3]
 BDC, FORWARD, RESULTS = ROOT / "data" / "bdc", ROOT / "data" / "forward", ROOT / "results"
@@ -146,6 +147,18 @@ def run_score(dest: Path, published: date, zips: list[Path], price_end: date) ->
     print(json.dumps(res, indent=1))
 
 
+def run_gap(asof: date) -> None:
+    panel, quality = everything()
+    t, meta = gap.compute(panel, quality, pl.read_parquet(ROOT / "data" / "implied.parquet"), asof)
+    t.write_parquet(ROOT / "data" / "gap.parquet")   # not committed: derived from licensed price data
+    with pl.Config(tbl_rows=60, tbl_cols=12):
+        print(t.select("ticker", "thin", *[(pl.col(c) * 100).round(1) for c in ("coverage", "low_share", "markdown_p", "forecast_loss", "implied_loss", "breakeven_share")]))
+    print(json.dumps(meta, indent=1))
+    full = t.filter(~pl.col("thin"))
+    print(full.height, "funds with enough coverage; medians", {c: round(full[c].median() * 100, 2) for c in ("forecast_loss", "implied_loss", "breakeven_share")})
+    print("rank correlation of forecast with implied", round(full.select(pl.corr("forecast_loss", "implied_loss", method="spearman")).item(), 2))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m trapdoor.forecast")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -158,6 +171,7 @@ def main() -> None:
     i.add_argument("zips", nargs="+", type=Path)
     v = sub.add_parser("relval")
     v.add_argument("zips", nargs="+", type=Path)
+    sub.add_parser("gap").add_argument("--asof", type=date.fromisoformat, required=True)
     pr = sub.add_parser("prepare")
     pr.add_argument("zips", nargs="+", type=Path)
     fr = sub.add_parser("freeze")
@@ -170,6 +184,8 @@ def main() -> None:
         x.add_argument("--dest", type=Path, required=True)
         x.add_argument("zips", nargs="+", type=Path)
     a = ap.parse_args()
+    if a.cmd == "gap":
+        return run_gap(a.asof)
     if a.cmd == "explorer":
         return run_explorer()
     if a.cmd == "prepare":

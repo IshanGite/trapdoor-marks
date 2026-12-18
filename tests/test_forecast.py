@@ -220,3 +220,21 @@ def test_a_heading_shared_by_many_rows_is_not_a_borrower():
     panel = pl.DataFrame(rows("Software", P.HEADING_ROWS) + rows("Insurance", P.HEADING_ROWS + 1))
     s = P.schedules(panel, pl.DataFrame({"adsh": ["a"], "ddate": [day], "status": ["ok"]}), day)
     assert s["root"].unique().to_list() == ["software acme"] and s.height == P.HEADING_ROWS
+
+
+def test_gap_weights_both_loan_books_and_reports_the_breakeven():
+    from trapdoor.forecast import gap
+    loans = pl.DataFrame({"cik": [1, 1, 1], "fv": [60.0, 20.0, 20.0], "px": [99.0, 97.0, 70.0], "p": [0.10, 0.02, None]})
+    implied = pl.DataFrame({"cik": [1, 2], "investments": [200.0, 100.0], "implied_loss": [0.16, 0.05]})
+    r = gap.fund_table(loans, implied, sev=0.2, low_loss=0.1).row(0, named=True)
+    assert r["markdown_p"] == pytest.approx(0.08) and r["low_share"] == pytest.approx(0.2) and r["coverage"] == pytest.approx(0.5)
+    assert r["forecast_loss"] == pytest.approx(0.8 * 0.08 * 0.2 + 0.2 * 0.1) and r["breakeven_share"] == pytest.approx(0.8)
+
+
+def test_gap_losses_use_the_worst_mark_for_events_and_the_last_mark_below_95():
+    from trapdoor.forecast import gap
+    d0, d1, d2 = date(2024, 3, 31), date(2024, 6, 30), date(2024, 9, 30)
+    start = pl.DataFrame({"cik": [1, 1], "borrower": ["a", "gone"], "ddate": [d0, d0], "fc": [80.0, 90.0], "fv": [1.0, 1.0]})
+    values = pl.DataFrame({"cik": [1, 1], "borrower": ["a", "a"], "ddate": [d1, d2], "fc": [40.0, 60.0]})
+    assert gap.severity(start.head(1), values) == pytest.approx(0.40)
+    assert gap.further_loss(start, values) == pytest.approx((0.25 + 0.0) / 2)

@@ -83,6 +83,10 @@ the loss on the loan book that would justify the share price if credit were the 
 dividends, illiquidity and sentiment are also in there, so it is an upper bound on the priced credit loss. Output
 stays local because it is derived from licensed price data.
 
+`python -m trapdoor.forecast gap` sets each fund's one-year forecast, built from its own loans, beside that figure. The
+two cover different horizons, so it also reports what share of the book would have to be marked down for the share price
+to be right on credit alone.
+
 ## Is a deep discount an opportunity or a warning?
 
 `python -m trapdoor.forecast relval`. Listed funds with a usable balance sheet and loan table, trading $2m+ a day:
