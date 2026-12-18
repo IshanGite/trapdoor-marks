@@ -1,11 +1,15 @@
 """python -m trapdoor.forecast walkforward
 python -m trapdoor.forecast nowcast                (needs a Tiingo key)
 python -m trapdoor.forecast relval FILE.zip [FILE.zip ...]   (after `implied`, whose tickers and cached prices it uses)
+python -m trapdoor.forecast prepare FILE.zip [FILE.zip ...]  (releases newer than the pinned ones)
+python -m trapdoor.forecast freeze --asof 2026-09-30 --price-date 2027-01-08 --dest forecasts/2026-09-30 FILE.zip [...]
+python -m trapdoor.forecast score --published 2027-01-15 --dest forecasts/2026-09-30 FILE.zip [...]
 python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]"""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import tempfile
 from datetime import date
@@ -13,11 +17,11 @@ from pathlib import Path
 
 import polars as pl
 
-from ..marks import ingest
-from . import funds, implied, model, navlead, nowcast, positions, relval
+from ..marks import ingest, panel as panel_mod, quality as quality_mod
+from . import freeze, funds, implied, model, navlead, nowcast, positions, relval, score
 
 ROOT = Path(__file__).resolve().parents[3]
-BDC, RESULTS = ROOT / "data" / "bdc", ROOT / "results"
+BDC, FORWARD, RESULTS = ROOT / "data" / "bdc", ROOT / "data" / "forward", ROOT / "results"
 
 
 def walkforward() -> None:
@@ -81,6 +85,50 @@ def run_relval(zips: list[Path], price_end: date = date(2026, 12, 17)) -> None:
     print(json.dumps(out, indent=1))
 
 
+def prepare(zips: list[Path]) -> None:
+    for d in ("panel", "quality"):
+        (FORWARD / d).mkdir(parents=True, exist_ok=True)
+    for z in zips:
+        with tempfile.TemporaryDirectory() as tmp:
+            x = ingest.extract(z, Path(tmp))
+            p = panel_mod.build(x)
+            p.write_parquet(FORWARD / "panel" / f"{z.stem}.parquet")
+            quality_mod.reconcile(p, panel_mod.reported_totals(x)).write_parquet(FORWARD / "quality" / f"{z.stem}.parquet")
+            print(z.stem, p.height, "rows")
+
+
+def everything() -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Pinned releases, then newer ones."""
+    read = lambda k: pl.concat([pl.read_parquet(f) for d in (BDC, FORWARD) for f in sorted((d / k).glob("*.parquet"))], how="diagonal_relaxed")
+    return read("panel"), read("quality").unique(["adsh", "ddate"], keep="first", maintain_order=True)
+
+
+def run_freeze(asof: date, price_date: date, dest: Path, zips: list[Path], price_end: date | None) -> None:
+    """`price_end` is for rehearsals on past dates: it names the cached price file. Later prices are cut off before use."""
+    panel, quality = everything()
+    known = panel.filter(pl.col("filed") <= price_date)
+    api = implied.Tiingo(ROOT / "data" / "prices")
+    daily = lambda t: api.daily(t, date(2022, 9, 1), price_end or price_date).filter(pl.col("date") <= price_date)
+    out, meta = freeze.forecast(known, quality, asof)
+    out = out.with_columns(freeze.challenger(known, quality, asof, daily(nowcast.LOANS), daily(nowcast.EQUITY)))
+    hist = funds.check(funds.history(zips)).filter((pl.col("filed") <= price_date) & (pl.col("ddate") <= asof))
+    tick = pl.read_parquet(ROOT / "data" / "implied.parquet").select("cik", "ticker")
+    ranks = freeze.fund_ranks(navlead.signals(hist, tick, {t: daily(t) for t in tick["ticker"]}, asof, price_date))
+    sha = {z.name: hashlib.sha256(z.read_bytes()).hexdigest() for z in zips}
+    print(json.dumps(freeze.write(out, {**meta, "price_date": str(price_date)}, sha, dest, ROOT, ranks), indent=1))
+
+
+def run_score(dest: Path, published: date, zips: list[Path], price_end: date) -> None:
+    out, ranks, meta = score.load(dest)
+    panel, quality = everything()
+    res = {"asof": meta["asof"], "published": str(published), "loans_1q": score.loans(score.outcomes(out, panel, quality, 1, published), 1)}
+    api = implied.Tiingo(ROOT / "data" / "prices")
+    nav = navlead.next_change(funds.check(funds.history(zips)), ranks, {t: api.daily(t, date(2022, 9, 1), price_end) for t in ranks["ticker"]}, date.fromisoformat(meta["asof"]))
+    res["funds"] = score.funds(ranks.join(nav, on="cik").with_columns(pl.lit(meta["asof"]).alias("quarter")))
+    (dest / "score.json").write_text(json.dumps(res, indent=1) + "\n")
+    print(json.dumps(res, indent=1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m trapdoor.forecast")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -92,7 +140,24 @@ def main() -> None:
     i.add_argument("zips", nargs="+", type=Path)
     v = sub.add_parser("relval")
     v.add_argument("zips", nargs="+", type=Path)
+    pr = sub.add_parser("prepare")
+    pr.add_argument("zips", nargs="+", type=Path)
+    fr = sub.add_parser("freeze")
+    fr.add_argument("--asof", type=date.fromisoformat, required=True)
+    fr.add_argument("--price-date", type=date.fromisoformat, required=True)
+    sc = sub.add_parser("score")
+    sc.add_argument("--published", type=date.fromisoformat, required=True)
+    for x, need in ((fr, False), (sc, True)):
+        x.add_argument("--price-end", type=date.fromisoformat, required=need)
+        x.add_argument("--dest", type=Path, required=True)
+        x.add_argument("zips", nargs="+", type=Path)
     a = ap.parse_args()
+    if a.cmd == "prepare":
+        return prepare(a.zips)
+    if a.cmd == "freeze":
+        return run_freeze(a.asof, a.price_date, a.dest, a.zips, a.price_end)
+    if a.cmd == "score":
+        return run_score(a.dest, a.published, a.zips, a.price_end)
     if a.cmd == "relval":
         return run_relval(a.zips)
     if a.cmd in ("walkforward", "nowcast"):

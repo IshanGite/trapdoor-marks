@@ -21,7 +21,7 @@ import numpy as np
 import polars as pl
 
 from . import positions as P
-from .relval import interval, split_factor
+from .relval import MIN_ADV, interval, split_factor
 
 CONTROLS = ["nav_prev", "under90", "loan_mark"]
 LAST_OUTCOME = date(2026, 6, 30)
@@ -77,3 +77,33 @@ def robustness(d: pl.DataFrame) -> dict:
             "below_nav_only": run(d.filter(pl.col("log_prem") < 0), "nav_1", CONTROLS),
             "raw_discount": run(d, "nav_1", []), "raw_own_three_quarter_history": run(d.with_columns((-pl.col("nav_prev3")).alias("discount")), "nav_1", []),
             "drop_one_fund_ic": [min(drop), max(drop)], "funds": d["cik"].n_unique()}
+
+
+def _change(nav: dict, cik: int, p: pl.DataFrame, a: date, b: date) -> float | None:
+    x, y = nav.get((cik, a)), nav.get((cik, b))
+    return None if x is None or y is None else float(np.log(y / (x * split_factor(p, a, b))))
+
+
+def _navs(funds: pl.DataFrame) -> dict:
+    return {(c, t): v for c, t, v in funds.filter(pl.col("navps") > 0).select("cik", "ddate", "navps").iter_rows()}
+
+
+def _q(t: date, k: int) -> date:
+    return pl.DataFrame({"t": [t]}).select(P.qend(pl.col("t"), k))["t"][0]
+
+
+def signals(funds: pl.DataFrame, tickers: pl.DataFrame, prices: dict[str, pl.DataFrame], asof: date, price_date: date) -> pl.DataFrame:
+    """What a frozen fund ranking uses. `funds` must hold nothing filed after `price_date`."""
+    nav, rows = _navs(funds), []
+    ok = set(funds.filter((pl.col("ddate") == asof) & pl.col("usable"))["cik"])
+    for cik, t in tickers.sort("cik").iter_rows():
+        p = prices[t].filter(pl.col("date") <= price_date)
+        if cik not in ok or not p.height or p["date"][-1] != price_date or (p["close"] * p["volume"]).tail(60).mean() < MIN_ADV:
+            continue
+        rows.append((cik, t, float(np.log(p["close"][-1] / (nav[cik, asof] * split_factor(p, asof, price_date)))), _change(nav, cik, p, _q(asof, -1), asof), _change(nav, cik, p, _q(asof, -3), asof)))
+    return pl.DataFrame(rows, schema={"cik": pl.Int64, "ticker": pl.String, "log_prem": pl.Float64, "nav_prev": pl.Float64, "nav_prev3": pl.Float64}, orient="row")
+
+
+def next_change(funds: pl.DataFrame, ranks: pl.DataFrame, prices: dict[str, pl.DataFrame], asof: date) -> pl.DataFrame:
+    nav = _navs(funds)
+    return pl.DataFrame({"cik": ranks["cik"], "nav_change": [_change(nav, c, prices[t], asof, _q(asof, 1)) for c, t in ranks.select("cik", "ticker").iter_rows()]}, schema_overrides={"nav_change": pl.Float64})

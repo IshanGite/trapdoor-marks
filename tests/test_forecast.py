@@ -144,3 +144,35 @@ def test_navlead_partial_ic_finds_signal_beyond_controls():
     g = pl.DataFrame({"c": c, "discount": c + s, "only_c": c + rng.normal(size=400) * 0.1, "both": c - s})
     assert abs(N.partial_ic(g, "only_c", ["c"])) < 0.15
     assert N.partial_ic(g, "both", ["c"]) < -0.8
+
+
+def test_challenger_refuses_a_part_quarter():
+    from trapdoor.forecast import freeze
+    px = pl.DataFrame({"date": [date(2026, 12, 17)], "adjClose": [1.0]})
+    with pytest.raises(RuntimeError, match="do not reach"):
+        freeze.challenger(None, None, date(2026, 9, 30), px, px)
+
+
+def test_fund_ranks_put_the_deepest_discount_first():
+    from trapdoor.forecast import freeze
+    d = pl.DataFrame({"cik": [1, 2, 3], "ticker": list("ABC"), "log_prem": [0.1, -0.5, None], "nav_prev": [0.0, -0.1, 0.0], "nav_prev3": [0.0, 0.1, 0.0]})
+    assert freeze.fund_ranks(d).to_dicts() == [{"cik": 1, "ticker": "A", "rank_discount": 2, "rank_nav_1q": 2, "rank_nav_3q": 1}, {"cik": 2, "ticker": "B", "rank_discount": 1, "rank_nav_1q": 1, "rank_nav_3q": 2}]
+
+
+def test_score_detects_a_changed_file(tmp_path):
+    import json
+    from trapdoor.forecast import score
+    (tmp_path / "forecast.csv").write_text("a\n1\n")
+    (tmp_path / "meta.json").write_text(json.dumps({"forecast_sha256": "0" * 64}))
+    with pytest.raises(ValueError, match="changed after"):
+        score.load(tmp_path)
+
+
+def test_fund_score_finds_planted_signal_and_not_noise():
+    from trapdoor.forecast import score
+    rng = np.random.default_rng(5)
+    s = [rng.normal(size=40) for _ in range(4)]
+    mk = lambda w: pl.concat([pl.DataFrame({"quarter": [q] * 40, "rank_discount": x.argsort().argsort() + 1, "rank_nav_1q": rng.permutation(40), "rank_nav_3q": rng.permutation(40),
+                                            "nav_change": w * x + rng.normal(size=40)}) for q, x in enumerate(s)])
+    a, b = score.funds(mk(1.0), 2000), score.funds(mk(0.0), 2000)
+    assert a["partial_ic"] < -0.5 and a["p_one_sided"] < 0.01 and b["p_one_sided"] > 0.05
