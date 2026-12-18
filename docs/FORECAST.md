@@ -114,3 +114,17 @@ rather than confirming it. Negative means a deeper discount comes before a large
 - NAV also falls when a fund pays out more than it earns, so this is not purely credit loss.
 - Only funds listed today are included. Five to six funds whose filings repeat loans or list subtotals are left out.
 - Eleven dates is few, and the same funds recur, so intervals over dates are likely too narrow.
+
+## Forecasts fixed in advance (not started)
+
+Everything above looks backwards. [`specs/F1_DRAFT.yaml`](../specs/F1_DRAFT.yaml) sets out a forward test: four quarterly loan books,
+each forecast by own price and by the market-return challenger, plus a ranking of listed funds by expected NAV cut. The files
+are to be made public before most funds report, and scored once. The rules are a **draft** until registered.
+
+- The challenger replaces own price only if its pooled gain is clearly positive **and** it wins in at least three of the four books.
+  The exploratory test had the first without the second.
+- `freeze` refuses to overwrite, to run on uncommitted code, or to use part of a quarter's market return. `score` refuses a file
+  whose hash has changed.
+- Rehearsed on the 2025-12-31 book: freezing it and scoring it reproduces the walk-forward numbers above, on 9,397 of 9,398 loans.
+- The industry gap remains. In the 2026_11 release only about 14 of 167 filings tag an industry loan by loan, so the
+  software flag stays as it was tested.
