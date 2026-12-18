@@ -6,7 +6,8 @@ python -m trapdoor.forecast prepare FILE.zip [FILE.zip ...]  (releases newer tha
 python -m trapdoor.forecast freeze --asof 2026-09-30 --price-date 2027-01-08 --dest forecasts/2026-09-30 FILE.zip [...]
 python -m trapdoor.forecast score --published 2027-01-15 --dest forecasts/2026-09-30 FILE.zip [...]
 python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]
-python -m trapdoor.forecast gap --asof 2026-09-30    (after `implied`; forecast loss beside implied loss, kept local)"""
+python -m trapdoor.forecast gap --asof 2026-09-30 FILE.zip   (after `implied`; forecast loss beside implied loss, kept local)
+python -m trapdoor.forecast live                     (after `gap`; current prices, one request, writes nothing)"""
 
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import ingest, panel as panel_mod, quality as quality_mod
-from . import explorer, freeze, funds, gap, implied, model, navlead, nowcast, positions, relval, score
+from . import explorer, freeze, funds, gap, holdings, implied, live, model, navlead, nowcast, positions, relval, score
 
 ROOT = Path(__file__).resolve().parents[3]
 BDC, FORWARD, RESULTS = ROOT / "data" / "bdc", ROOT / "data" / "forward", ROOT / "results"
@@ -147,17 +148,23 @@ def run_score(dest: Path, published: date, zips: list[Path], price_end: date) ->
     print(json.dumps(res, indent=1))
 
 
-def run_gap(asof: date) -> None:
+def run_gap(asof: date, zips: list[Path]) -> None:
     panel, quality = everything()
-    t, meta = gap.compute(panel, quality, pl.read_parquet(ROOT / "data" / "implied.parquet"), asof)
+    implied_now = pl.read_parquet(ROOT / "data" / "implied.parquet")
+    drop, ratios = holdings.exclusions(panel, implied_now, zips, asof)
+    panel = panel.join(drop, on=["adsh", "ident", "ddate"], how="anti")
+    t, meta = gap.compute(panel, quality, implied_now, asof)
+    t = t.join(ratios, on="cik", how="left", maintain_order="left")
+    meta["second_schedule_rows"] = int(ratios["second_schedule_rows"].sum())
     t.write_parquet(ROOT / "data" / "gap.parquet")   # not committed: derived from licensed price data
     (ROOT / "data" / "gap.json").write_text(json.dumps(meta, indent=1))
     with pl.Config(tbl_rows=60, tbl_cols=12):
         print(t.select("ticker", "thin", *[(pl.col(c) * 100).round(1) for c in ("coverage", "low_share", "markdown_p", "forecast_loss", "implied_loss", "breakeven_share")]))
     print(json.dumps(meta, indent=1))
     full = t.filter(~pl.col("thin"))
-    print(full.height, "funds with enough coverage; medians", {c: round(full[c].median() * 100, 2) for c in ("forecast_loss", "implied_loss", "breakeven_share")})
-    print("rank correlation of forecast with implied", round(full.select(pl.corr("forecast_loss", "implied_loss", method="spearman")).item(), 2))
+    for label, x in (("funds with enough coverage", full), ("of those, holdings within 3% of the balance sheet", full.filter(pl.col("holdings_ratio").is_between(0.97, 1.03)))):
+        print(x.height, label, "; medians", {c: round(x[c].median() * 100, 2) for c in ("forecast_loss", "implied_loss", "breakeven_share")},
+              "; rank correlation of forecast with implied", round(x.select(pl.corr("forecast_loss", "implied_loss", method="spearman")).item(), 2))
 
 
 def main() -> None:
@@ -166,13 +173,16 @@ def main() -> None:
     sub.add_parser("walkforward")
     sub.add_parser("nowcast")
     sub.add_parser("explorer")
+    sub.add_parser("live", help="discounts at current prices; writes nothing")
     i = sub.add_parser("implied")
     i.add_argument("--asof", type=date.fromisoformat, required=True)
     i.add_argument("--price-date", type=date.fromisoformat, required=True)
     i.add_argument("zips", nargs="+", type=Path)
     v = sub.add_parser("relval")
     v.add_argument("zips", nargs="+", type=Path)
-    sub.add_parser("gap").add_argument("--asof", type=date.fromisoformat, required=True)
+    gp = sub.add_parser("gap")
+    gp.add_argument("--asof", type=date.fromisoformat, required=True)
+    gp.add_argument("zips", nargs="+", type=Path, help="the data sets holding the filings for --asof")
     pr = sub.add_parser("prepare")
     pr.add_argument("zips", nargs="+", type=Path)
     fr = sub.add_parser("freeze")
@@ -186,9 +196,11 @@ def main() -> None:
         x.add_argument("zips", nargs="+", type=Path)
     a = ap.parse_args()
     if a.cmd == "gap":
-        return run_gap(a.asof)
+        return run_gap(a.asof, a.zips)
     if a.cmd == "explorer":
         return run_explorer()
+    if a.cmd == "live":
+        return live.run(ROOT)
     if a.cmd == "prepare":
         return prepare(a.zips)
     if a.cmd == "freeze":

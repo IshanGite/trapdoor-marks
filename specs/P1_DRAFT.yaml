@@ -1,0 +1,12 @@
+# P1: a paper long/short book. DRAFT, NOT REGISTERED. No money is invested.
+# R1 (python/trapdoor/forecast/relval.py) failed: its mean rank correlation had the wrong sign. P1 runs that rule
+# forward exactly as written. It is not flipped or re-tuned, and no edge is claimed. Written 2026-12-18.
+status: draft
+rule: trapdoor.forecast.relval, unchanged (formation, universe filters, signals, costs)
+signal: residual          # the discount the loan book does not explain; the plain discount is reported beside it
+book: long top third, short bottom third, equal weight, rebalanced each formation
+costs: 25bp a trade on each side, 2% a year to borrow the short side
+first_book_date: 2026-12-31        # first formation on or after 2027-03-16
+books_to_report: 4                 # all four, whatever they show; no early stop
+untouched: returns for book dates 2026-03-31 to 2026-09-30, reserved by R1
+needs: a price licence that allows keeping prices; without one the book cannot be recorded
