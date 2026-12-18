@@ -76,7 +76,7 @@ def run_relval(zips: list[Path], price_end: date = date(2026, 12, 17)) -> None:
     api = implied.Tiingo(ROOT / "data" / "prices")
     px = {k: api.daily(k, date(2022, 9, 1), price_end) for k in t["ticker"]}
     d = relval.add_returns(relval.add_signals(relval.panel(f, q, t, px)), px)
-    out = {"power": relval.power(d.group_by("ddate").len().sort("ddate")["len"].to_list())} | relval.evaluate(d) | {"nav_lead": navlead.evaluate(navlead.attach(d, hist, px))}
+    out = {"power": relval.power(d.group_by("ddate").len().sort("ddate")["len"].to_list())} | relval.evaluate(d) | {"nav_lead": navlead.evaluate(n := navlead.attach(d, hist, px)), "nav_lead_robustness": navlead.robustness(n)}
     (ROOT / "data" / "relval.json").write_text(json.dumps(out, indent=1))   # not committed: derived from licensed price data
     print(json.dumps(out, indent=1))
 

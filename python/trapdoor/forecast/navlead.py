@@ -29,13 +29,14 @@ LAST_OUTCOME = date(2026, 6, 30)
 
 def attach(d: pl.DataFrame, funds: pl.DataFrame, prices: dict[str, pl.DataFrame]) -> pl.DataFrame:
     nav = {(c, t): v for c, t, v in funds.filter((pl.col("navps") > 0) & (pl.col("ddate") <= LAST_OUTCOME)).select("cik", "ddate", "navps").iter_rows()}
-    q = d.with_columns(P.qend(pl.col("ddate"), -1).alias("p1"), P.qend(pl.col("ddate"), 1).alias("n1"), P.qend(pl.col("ddate"), 4).alias("n4"))
+    q = d.with_columns(P.qend(pl.col("ddate"), -1).alias("p1"), P.qend(pl.col("ddate"), 1).alias("n1"), P.qend(pl.col("ddate"), 2).alias("n2"), P.qend(pl.col("ddate"), -3).alias("p3"), P.qend(pl.col("ddate"), 4).alias("n4"))
 
     def change(r, a, b):
         x, y = nav.get((r["cik"], r[a])), nav.get((r["cik"], r[b]))
         return None if x is None or y is None else float(np.log(y / (x * split_factor(prices[r["ticker"]], r[a], r[b]))))
     rows = q.to_dicts()
     return d.with_columns(pl.Series("nav_prev", [change(r, "p1", "ddate") for r in rows], dtype=pl.Float64), pl.Series("nav_1", [change(r, "ddate", "n1") for r in rows], dtype=pl.Float64),
+                          pl.Series("nav_2nd", [change(r, "n1", "n2") for r in rows], dtype=pl.Float64), pl.Series("nav_prev3", [change(r, "p3", "ddate") for r in rows], dtype=pl.Float64),
                           pl.Series("nav_4", [change(r, "ddate", "n4") for r in rows], dtype=pl.Float64))
 
 
@@ -61,3 +62,18 @@ def evaluate(d: pl.DataFrame) -> dict:
     return {"fund_quarters": x.height, "dates": len(main), "partial_ic": float(main.mean()), "partial_ci95": interval(main), "partial_by_date": [float(v) for v in main],
             "raw_ic": float(raw.mean()), "raw_ci95": interval(raw), "raw_ic_4q": float(raw4.mean()), "dates_4q": len(raw4), "fund_quarters_4q": x4.height,
             "nav_change_by_third_small_to_deep_discount": thirds["nav_1"].to_list()}
+
+
+def robustness(d: pl.DataFrame) -> dict:
+    """Added after the primary result was seen. `second_quarter` uses only NAV changes that begin after the price is read."""
+    def run(x, y, controls):
+        x = x.drop_nulls([y, *controls])
+        v = np.array([partial_ic(g, y, controls) for _, g in x.sort("ddate", "cik").group_by("ddate", maintain_order=True) if g.height >= 12])
+        return {"n": x.height, "dates": len(v), "ic": float(v.mean()), "ci95": interval(v), "dates_negative": int((v < 0).sum())}
+    long = [*CONTROLS, "nav_prev3"]
+    drop = [run(d.filter(pl.col("cik") != c), "nav_1", CONTROLS)["ic"] for c in d["cik"].unique().sort()]
+    return {"three_quarter_history": run(d, "nav_1", long), "leverage_and_size": run(d, "nav_1", [*CONTROLS, "log_lev", "log_nav"]),
+            "second_quarter": run(d, "nav_2nd", CONTROLS), "second_quarter_three_quarter_history": run(d, "nav_2nd", long),
+            "below_nav_only": run(d.filter(pl.col("log_prem") < 0), "nav_1", CONTROLS),
+            "raw_discount": run(d, "nav_1", []), "raw_own_three_quarter_history": run(d.with_columns((-pl.col("nav_prev3")).alias("discount")), "nav_1", []),
+            "drop_one_fund_ic": [min(drop), max(drop)], "funds": d["cik"].n_unique()}

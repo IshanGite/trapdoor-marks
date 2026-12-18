@@ -38,7 +38,10 @@ Details: [`docs/RESULTS.md`](docs/RESULTS.md). Known defects, including in the p
 
 A walk-forward model of which near-par loans get marked down next. A richer model ranks better one quarter ahead
 (AUC 0.74 against 0.68) but **fails** the log-loss test against own price alone, and every version missed the size of
-the 2026 Q1 software shock. Details: [`docs/FORECAST.md`](docs/FORECAST.md).
+the 2026 Q1 software shock.
+
+Buying listed lenders that look cheap against their loans **lost money** in an exploratory test. Deep discounts came
+before further cuts in the funds' own reported value instead, though a fund's own recent cuts predict that about as well. Details: [`docs/FORECAST.md`](docs/FORECAST.md).
 
 ## Pre-registration
 

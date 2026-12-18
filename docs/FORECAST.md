@@ -76,3 +76,41 @@ It will run as a registered challenger beside own price, which stays the default
 the loss on the loan book that would justify the share price if credit were the only reason for the discount. Fees,
 dividends, illiquidity and sentiment are also in there, so it is an upper bound on the priced credit loss. Output
 stays local because it is derived from licensed price data.
+
+## Is a deep discount an opportunity or a warning?
+
+`python -m trapdoor.forecast relval`. Listed funds with a usable balance sheet and loan table, trading $2m+ a day:
+251 fund-quarters, 30 funds, 11 quarter-ends from June 2023 to December 2025. Prices are read 75 days after quarter-end, once
+the filing is public. Each specification was committed before its result existed (`3ad945a`, `7d3e86c`). Output stays local;
+the summary statistics are below.
+
+**R1, buying cheap funds: failed.** The signal was the part of the discount that the fund's loans do not explain.
+
+| signal, against next-quarter total return | mean rank correlation | 95% CI over dates | quarters positive |
+|---|---|---|---|
+| unexplained discount (the hypothesis) | −0.11 | (−0.29, 0.07) | 4 of 11 |
+| plain discount (benchmark) | −0.21 | (−0.36, −0.06) | 2 of 11 |
+
+Cheap funds kept falling. The sign is the opposite of the one specified, so the reverse trade is **not** claimed as a finding.
+With this sample the test could only have detected a true correlation of about 0.2 or more.
+
+**N1, the discount and the fund's own write-downs.** Written after seeing R1, on the same funds and dates, so it explains R1
+rather than confirming it. Negative means a deeper discount comes before a larger fall in NAV per share.
+
+| discount against NAV change | mean rank correlation | 95% CI over dates |
+|---|---|---|
+| **next quarter, given last quarter's NAV change, loans under 90, value / cost (primary)** | **−0.31** | (−0.42, −0.20) |
+| next quarter, no controls | −0.49 | (−0.59, −0.38) |
+| *checks added after seeing the primary result* | | |
+| also given the previous three quarters' NAV change | −0.18 | (−0.34, −0.02) |
+| the quarter after next, same controls as primary | −0.33 | (−0.52, −0.15) |
+| the quarter after next, also given three quarters' NAV change | −0.20 | (−0.45, 0.05) |
+
+- NAV per share moved by +0.6%, −0.8% and −1.6% a quarter for the third of funds with the smallest, middle and deepest discounts.
+- **The market is not the only thing that knows.** A fund's own last three quarters of NAV change predicts the next one about
+  as well as the discount does (0.52 against 0.49). The discount adds something to that history, but the margin is modest.
+- Formation is about 15 days before the next quarter-end, so some of the "next quarter" fall has already happened, unreported. The
+  quarter-after-next rows avoid that; with the longest controls their interval includes zero.
+- NAV also falls when a fund pays out more than it earns, so this is not purely credit loss.
+- Only funds listed today are included. Five to six funds whose filings repeat loans or list subtotals are left out.
+- Eleven dates is few, and the same funds recur, so intervals over dates are likely too narrow.
