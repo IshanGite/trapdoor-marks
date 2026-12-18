@@ -42,6 +42,9 @@ reported; 901 one-quarter cases were set aside by this rule in a version that st
 - Marks predicting marks: the outcome is the lender's own later opinion, not a realised loss.
 - Twelve start dates, one shock. Intervals that resample borrowers understate shared, quarter-level risk.
 - Exploratory linking rule: 45 random renames were read by eye by an AI assistant. There has been no human review.
+- Borrower names are linked across the whole history, so a later filing can affect how an earlier training outcome is
+  traced. Rebuilding every start date with only the schedules dated up to it leaves all starting prices identical and
+  moves no AUC by more than 0.0005; the conclusions are unchanged. The freeze tool always works point in time.
 - Start dates from 2026-03-31 are refused by the code. They belong to registered tests and forecasts.
 
 ## Market-implied loss
