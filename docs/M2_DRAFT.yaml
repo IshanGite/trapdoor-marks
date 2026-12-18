@@ -1,0 +1,36 @@
+# DRAFT. NOT REGISTERED. Nothing here is binding until it is added to registry/registry.jsonl and its head hash is
+# published somewhere third-party timestamped. Register before any 2026-12-31 marks are examined.
+id: M2
+version: 0
+status: confirmatory
+title: "M1's comparison on repaired inputs, with a fixed sample and a single look"
+hypothesis: >
+  On repaired inputs, among borrower-dates with 2+ managers, the highest marker's own price falls by 5+ points
+  within 4 quarter-ends more often when the range of marks exceeds 5 points than when it is at most 1 point,
+  standardised on the own-mark level (<95, 95-98, 98-99.5, >=99.5).
+source:
+  data: "SEC BDC Data Sets, pinned by SHA-256 at evaluation time"
+  pipeline: "repair.repaired_prices (first-filed reconciled filing; identifier, spread-unit and NaN repairs)"
+code:
+  modules: ["trapdoor.marks.leadlag", "trapdoor.marks.repair", "trapdoor.marks.research", "trapdoor.marks.match", "trapdoor.marks.panel"]
+parameters:
+  drop_pts: 5.0
+  horizon_quarters: 4
+  wide_range_pts: 5.0
+  tight_range_pts: 1.0
+  bootstrap_draws: 1000
+  bootstrap_seed: 3
+analysis_plan:
+  sample: "start dates 2026-09-30 through 2028-06-30 (eight quarter-ends), no others"
+  single_look: "once, after 2029-06-30 marks are in the SEC data sets; no interim looks"
+  primary_test: "supported only if the 95% borrower-bootstrap CI lower bound of the lift exceeds 1"
+  vanished_marks: "report the primary result and all four attrition treatments"
+  power: >
+    About 0.71 if the true lift equals the full-sample 1.9; about 0.11 if it equals the 2024-onward 1.2. Both ignore
+    shocks shared within a date, so both are optimistic. See results/leadlag.json.
+  before_registering: >
+    (1) review the precision of the repaired matcher; (2) change leadlag.CUTOFF / LAST_START handling so evaluation
+    does not require editing a registered file after registration; (3) check that filers have not changed identifier
+    format again.
+  reporting: "reported whichever way it goes, with n, events and CI"
+kill_criteria: "CI lower bound at or below 1: the claim is reported as not replicated"

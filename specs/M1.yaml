@@ -1,0 +1,47 @@
+id: M1
+version: 2
+status: confirmatory
+title: "Cross-manager disagreement predicts the high marker's own markdown"
+hypothesis: >
+  When two or more distinct managers mark the same borrower's senior debt at the same quarter-end, and the
+  range of their prices exceeds 5 points, the HIGHEST marker's own price falls by at least 5 points within the
+  next 4 quarter-ends more often than when the range is at most 1 point, holding the starting level of the
+  high mark fixed (direct standardisation over level buckets <95, 95-98, 98-99.5, >=99.5).
+history: >
+  Found in-sample on 2021-09-30..2025-06-30 starting dates (n=4,818 borrower-dates, 232 events): standardised
+  lift 2.09, borrower-cluster bootstrap 95% CI 1.24-3.49. Thresholds (5 pts, 4 quarters) were chosen by the
+  analyst after seeing the data, so the in-sample result is EXPLORATORY. Robust across drop 3/5/10 and horizon
+  2/4 (lift 2.0-4.2, all CIs above 1) and to excluding Audax; NOT significant in the 2024+ subsample alone
+  (lift 1.48, CI 0.57-2.73). This registration fixes the test before any outcome for the confirmatory sample
+  has been observed.
+source:
+  data: "SEC BDC Data Sets (Inline XBRL Schedules of Investments), pinned by SHA-256 in data/raw/bdc/manifest.jsonl"
+  pipeline: "trapdoor-marks build -> loans -> advisers -> dispersion (manager_prices.parquet)"
+code:
+  modules: ["trapdoor.marks.research", "trapdoor.marks.match", "trapdoor.marks.panel", "trapdoor.marks.loans", "trapdoor.marks.advisers"]
+parameters:
+  drop_pts: 5.0
+  horizon_quarters: 4
+  wide_range_pts: 5.0
+  tight_range_pts: 1.0
+  level_buckets: [95, 98, 99.5]
+  bootstrap_draws: 400
+  bootstrap_seed: 3
+analysis_plan:
+  confirmatory_sample: >
+    Starting dates t >= 2026-03-31. No outcome for these dates has been examined: every in-sample computation
+    required t + horizon <= 2026-06-30 (horizon 2 quarters was the shortest tried, so t <= 2025-12-31).
+  primary_test: >
+    research.stratified_lift(research.high_marker_follows(manager_prices, drop=5, horizon_q=4)) restricted to
+    the confirmatory sample. Supported if the lift's 95% bootstrap CI lower bound is above 1.
+  first_evaluable: "when quarter-end 2027-03-31 marks are in the SEC BDC data sets (expected mid-2027)"
+  interim_look: "horizon 2 quarters at t = 2026-03-31, evaluable once 2026-09-30 marks are published; reported, not used to decide"
+  reporting: "Result is reported whichever way it goes, with n, events and CI, in TRAPDOOR/MARKS_RESULTS.md."
+revision: >
+  v2 (2026-11-18, same day, before any confirmatory outcome exists): bootstrap made deterministic by sorting
+  borrower keys before seeded resampling (Polars unique() order is not stable, so v1 gave slightly different
+  CIs on each run). No parameter, sample or test changed. In-sample primary under v2 is reported in
+  MARKS_RESULTS.md; the history line above quotes v1 runs.
+kill_criteria: >
+  CI lower bound <= 1 on the confirmatory sample: the claim is withdrawn from the README and reported as not
+  replicated. Changing any parameter or any listed module is a new trial and must be registered first.

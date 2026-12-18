@@ -1,0 +1,200 @@
+cik,firm,firm_source
+17313,capital,name_heuristic
+81955,rand,name_heuristic
+845385,princeton,name_heuristic
+1143513,Gladstone,filing
+1259429,Oxford Square Management,filing_entity
+1278752,Apollo,filing
+1280784,Hercules,fund_name
+1287032,Prospect,filing
+1287750,Ares,filing
+1321741,Gladstone,filing
+1326003,BlackRock,filing
+1370755,BlackRock,filing
+1372807,BC Partners,filing
+1377936,Saratoga Investment Advisors,filing_entity
+1379785,Barings,filing
+1383414,PennantPark,fund_name
+1396440,Main Street,fund_name
+1414932,Oaktree,filing
+1418076,SLR,filing
+1422183,KKR,filing
+1476765,Golub,filing
+1487428,Horizon Technology Finance Management,filing_entity
+1487918,ofs,name_heuristic
+1490349,phenixfin,name_heuristic
+1490927,Franklin BSP,filing
+1495584,Firsthand Capital Management,filing_entity
+1496099,New Mountain,filing
+1501729,FS/EIG,filing
+1504619,PennantPark,filing
+1508655,Sixth Street,filing
+1512931,Monroe,filing
+1513363,Fidus Investment Advisors,filing_entity
+1521945,Prospect,filing
+1534254,cion,name_heuristic
+1535778,Main Street,filing
+1544206,Carlyle,filing
+1551901,Stellus,filing
+1552198,WhiteHorse Advisers,filing_entity
+1571329,Mount Logan,filing
+1572694,Goldman Sachs,filing
+1578348,Investcorp,filing
+1580345,TriplePoint,filing
+1587987,newtek,name_heuristic
+1588272,NexPoint Advisors,filing_entity
+1603480,TCW,filing
+1633336,Crescent,filing
+1633858,Audax,fund_name
+1634452,AllianceBernstein,fund_name
+1642862,WTI,filing
+1646614,Silver Point,filing
+1653384,Runway Growth Capital,filing_entity
+1655050,Bain Capital,filing
+1655887,Blue Owl,filing
+1655888,Blue Owl,filing
+1661306,hancock,name_heuristic
+1666384,TPG Twin Brook,fund_name
+1674760,Goldman Sachs,filing
+1675033,great,name_heuristic
+1702510,Carlyle,filing
+1715268,Golub,filing
+1715933,TCW,filing
+1717310,WTI,filing
+1726548,BC Partners,filing
+1736035,Blackstone,filing
+1737924,Nuveen Churchill,filing
+1742313,Monroe,filing
+1743415,SLR,filing
+1747172,Kayne Anderson,filing
+1747777,Blue Owl,filing
+1766037,New Mountain,filing
+1772704,Goldman Sachs,filing
+1772918,Adams Street Advisors,filing_entity
+1779523,Muzinich,filing
+1781870,New Mountain,filing
+1782524,Morgan Stanley,filing
+1784700,Varagon,filing
+1786108,Trinity,fund_name
+1786835,Star Mountain Fund Management,filing_entity
+1792509,TriplePoint,filing
+1794776,Palmer Square,filing
+1803498,Blackstone,filing
+1807427,Blue Owl,filing
+1811972,Barings,filing
+1812554,Blue Owl,filing
+1817825,Steele Creek Investment Management,filing_entity
+1822523,AFC Management,filing_entity
+1825248,Franklin BSP,filing
+1825265,TCW,filing
+1825384,Stone Point,filing
+1825590,Morgan Stanley,filing
+1832148,SLR,filing
+1834543,BlackRock,filing
+1837532,Apollo,filing
+1838126,HPS,filing
+1841514,Commonwealth Credit Advisors,filing_entity
+1843162,Chicago Atlantic BDC Advisers,filing_entity
+1849089,LS BDC Adviser,filing_entity
+1849894,MSD Partners,filing_entity
+1850787,Kayne Anderson,filing
+1850938,WTI,filing
+1851277,Carlyle,filing
+1851322,Morgan Stanley,fund_name
+1859919,Barings,filing
+1860424,Onex,filing
+1865174,Goldman Sachs,filing
+1868878,Golub,filing
+1869453,Blue Owl,filing
+1870267,Redwood Capital Management,filing_entity
+1872371,Oaktree,filing
+1885968,Morgan Stanley,filing
+1889668,Blue Owl,filing
+1890107,First Eagle,filing
+1895316,Brightwood Capital Advisors,filing_entity
+1899017,Bain Capital,filing
+1899996,Fidelity,filing
+1901037,Stellus,filing
+1901164,OHA (T. Rowe Price),filing
+1901606,Golub,filing
+1901612,Golub,fund_name
+1902649,BlackRock,filing
+1905824,pimco,name_heuristic
+1911066,Nuveen Churchill,filing
+1911321,Kennedy Lewis,filing
+1913724,TPG Twin Brook,filing
+1916099,Diameter Principal Finance,filing_entity
+1916608,TCW,filing
+1918712,Ares,filing
+1919369,Vista,filing
+1920145,Goldman Sachs,filing
+1920453,Fidelity,filing
+1923622,PGIM,fund_name
+1925309,Sixth Street,filing
+1925531,New Mountain,filing
+1930087,Golub,fund_name
+1930679,KKR,filing
+1932591,SLR,filing
+1944831,Willow Tree Capital Corp Advisors,filing_entity
+1948368,Goldman Sachs,filing
+1948565,Investcorp,fund_name
+1950572,BIP Capital,filing_entity
+1950803,StepStone,filing
+1950976,26North Direct Lending,filing_entity
+1954360,Crescent,filing
+1955010,OHA (T. Rowe Price),filing
+1959568,Jefferies,filing
+1959604,Jefferies,filing
+1965934,Overland Advisors,filing_entity
+1973476,Morgan Stanley,filing
+1974793,Oaktree,filing
+1975736,KKR,filing
+1976336,Antares,filing
+1976719,New Mountain,filing
+1979306,Andalusian Credit Partners,filing_entity
+1982701,AllianceBernstein,filing
+1983514,Morgan Stanley,filing
+1984739,Investcorp,filing
+1985375,Muzinich,filing
+1987221,Comvest,filing
+1987731,WTI,filing
+1988280,Manulife,filing
+1989817,HPS,filing
+1993402,Antares,filing
+1998387,5C Lending Partners Advisor,filing_entity
+2006758,Apollo,filing
+2008748,Lord Abbett,filing
+2011498,AGL US DL Management,filing_entity
+2012139,Fortress,filing
+2012839,KKR,filing
+2017636,Crescent,filing
+2018545,Franklin BSP,filing
+2020354,Goldman Sachs,filing
+2022625,Nuveen Churchill,filing
+2025369,Third Point Private Capital,filing_entity
+2027033,Eagle Point,filing
+2028686,Morgan Stanley,filing
+2031283,Stone Point,filing
+2031750,Ares,filing
+2033362,Audax,fund_name
+2033382,Silver Point,fund_name
+2035713,Crestline Management,filing_entity
+2037804,New Mountain,filing
+2041841,Lord Abbett,filing
+2043133,TCW,filing
+2043759,LAGO Asset Management,filing_entity
+2045370,remora,name_heuristic
+2049733,Blackstone,filing
+2052152,Apollo,filing
+2052153,Apollo,filing
+2056516,cifc,name_heuristic
+2061174,Sound Point Capital Management,filing_entity
+2061670,Monroe,filing
+2065397,Antares,filing
+2066811,TCW,fund_name
+2071136,Nuveen Churchill,filing
+2082557,Golub,fund_name
+2082559,Golub,fund_name
+2083477,OHA (T. Rowe Price),filing
+2089126,PennantPark,filing
+2131040,Robinhood Ventures DE,filing_entity

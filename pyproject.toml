@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trapdoor-marks"
+version = "0.1.0"
+description = "How private-credit managers mark the same borrower, from SEC BDC filings."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
+# polars is pinned: research.py is hash-locked and uses calls that later releases deprecate.
+dependencies = ["polars==2.1.0", "numpy>=1.26,<3", "pyyaml>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[project.scripts]
+trapdoor-marks = "trapdoor.marks.cli:main"

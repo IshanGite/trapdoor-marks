@@ -1,0 +1,4 @@
+# M1 commits to the exact bytes of these files: never let line endings be converted
+*.py -text
+*.yaml -text
+*.jsonl -text

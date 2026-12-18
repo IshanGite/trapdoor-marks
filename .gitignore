@@ -1,0 +1,14 @@
+# data stays out; the one exception is the SHA-256 pin list
+/data/*
+!/data/raw/
+/data/raw/*
+!/data/raw/bdc/
+/data/raw/bdc/*
+!/data/raw/bdc/manifest.jsonl
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.DS_Store
+.env
+*.key

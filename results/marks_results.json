@@ -1,0 +1,373 @@
+{
+ "generated_at": "2026-11-28T17:21:38+00:00",
+ "dispersion": {
+  "borrower_dates": 6128,
+  "managers": 52,
+  "median_range": 0.40109878567724877,
+  "share_gt5": 0.038348563968668405,
+  "share_gt10": 0.008322454308093995,
+  "three_plus": {
+   "n": 2098,
+   "median_range": 0.5228384526328469,
+   "share_gt5": 0.042897998093422304
+  }
+ },
+ "q1_house_style": {
+  "effects": [
+   {
+    "manager": "Morgan Stanley",
+    "mean": -0.29268371127065523,
+    "n": 1743,
+    "borrowers": 286,
+    "se": 0.05976889808728295,
+    "t": -4.896923326965762
+   },
+   {
+    "manager": "Blackstone",
+    "mean": -0.21317431147433527,
+    "n": 2327,
+    "borrowers": 397,
+    "se": 0.08397514261182357,
+    "t": -2.5385406305260703
+   },
+   {
+    "manager": "Oaktree",
+    "mean": -0.14892061655018074,
+    "n": 549,
+    "borrowers": 131,
+    "se": 0.09666289940821393,
+    "t": -1.5406181426575976
+   },
+   {
+    "manager": "Stone Point",
+    "mean": -0.12993988096092968,
+    "n": 476,
+    "borrowers": 75,
+    "se": 0.23673326301794514,
+    "t": -0.5488872974774137
+   },
+   {
+    "manager": "Ares",
+    "mean": -0.0640143692682147,
+    "n": 2125,
+    "borrowers": 381,
+    "se": 0.052455012198197606,
+    "t": -1.2203670647590523
+   },
+   {
+    "manager": "Blue Owl",
+    "mean": -0.05024612051772261,
+    "n": 2263,
+    "borrowers": 351,
+    "se": 0.06624353473658941,
+    "t": -0.7585060295698461
+   },
+   {
+    "manager": "Nuveen Churchill",
+    "mean": 0.03682758989499598,
+    "n": 566,
+    "borrowers": 158,
+    "se": 0.09558326467209252,
+    "t": 0.3852932835192074
+   },
+   {
+    "manager": "HPS",
+    "mean": 0.06323039116704854,
+    "n": 614,
+    "borrowers": 179,
+    "se": 0.1421943275243701,
+    "t": 0.4446759042213673
+   },
+   {
+    "manager": "Golub",
+    "mean": 0.1030809385290486,
+    "n": 2060,
+    "borrowers": 317,
+    "se": 0.05698045701064072,
+    "t": 1.809057770628251
+   },
+   {
+    "manager": "OHA (T. Rowe Price)",
+    "mean": 0.12921955541423918,
+    "n": 420,
+    "borrowers": 78,
+    "se": 0.16027993288839143,
+    "t": 0.8062116890466838
+   },
+   {
+    "manager": "New Mountain",
+    "mean": 0.492775357617135,
+    "n": 1105,
+    "borrowers": 154,
+    "se": 0.08117674217408154,
+    "t": 6.070400762824287
+   },
+   {
+    "manager": "Monroe",
+    "mean": 0.5668027574973908,
+    "n": 369,
+    "borrowers": 82,
+    "se": 0.13172263869557296,
+    "t": 4.303001846230403
+   },
+   {
+    "manager": "Audax",
+    "mean": 1.6006192253928864,
+    "n": 313,
+    "borrowers": 74,
+    "se": 0.4820091926602178,
+    "t": 3.3207234421381857
+   }
+  ],
+  "persistence": {
+   "managers_in_both_halves": 13,
+   "pearson": 0.7673432626929009,
+   "spearman": 0.46153846153846156,
+   "split": "2024-01-01"
+  }
+ },
+ "q2_who_moves": {
+  "gap_ge2": {
+   "pairs": 1244,
+   "borrowers": 273,
+   "share_closed_by_high_falling": 0.16910811112106575,
+   "share_closed_by_low_rising": 0.12134167550259846,
+   "difference": 0.04776643561846729,
+   "diff_ci95": [
+    -0.10620063789204445,
+    0.22724808369271499
+   ]
+  },
+  "gap_ge5": {
+   "pairs": 213,
+   "borrowers": 88,
+   "share_closed_by_high_falling": 0.19277003438755294,
+   "share_closed_by_low_rising": 0.07855578952868118,
+   "difference": 0.11421424485887176,
+   "diff_ci95": [
+    -0.18725785635181547,
+    0.5084598384732297
+   ]
+  }
+ },
+ "q3_disagreement_predicts_markdown": {
+  "primary": {
+   "n": 4818,
+   "events": 232,
+   "rate_range_gt5": 0.18947368421052632,
+   "rate_range_le1_same_level_mix": 0.0906085681919938,
+   "lift": 2.091123256787853,
+   "lift_ci95": [
+    1.2624731776459952,
+    3.4607304087860986
+   ],
+   "by_range": [
+    {
+     "range_bucket": "<=1",
+     "n": 3269,
+     "event_rate": 0.036096665646986846,
+     "borrowers": 838
+    },
+    {
+     "range_bucket": "1-2",
+     "n": 750,
+     "event_rate": 0.04,
+     "borrowers": 374
+    },
+    {
+     "range_bucket": "2-5",
+     "n": 609,
+     "event_rate": 0.07881773399014778,
+     "borrowers": 269
+    },
+    {
+     "range_bucket": ">5",
+     "n": 190,
+     "event_rate": 0.18947368421052632,
+     "borrowers": 103
+    }
+   ]
+  },
+  "naive_consensus_auc": {
+   "all": {
+    "n": 5263,
+    "events": 367,
+    "base_rate": 0.06973209196275888,
+    "auc_range": 0.6121740930704707,
+    "auc_price_level": 0.7632299513810974,
+    "event_rate_if_range_gt5": 0.25,
+    "n_range_gt5": 220
+   },
+   "marked_ge_95": {
+    "n": 4780,
+    "events": 217,
+    "base_rate": 0.04539748953974895,
+    "auc_range": 0.5654922230604613,
+    "auc_price_level": 0.6616039047800835,
+    "event_rate_if_range_gt5": 0.17204301075268819,
+    "n_range_gt5": 93
+   },
+   "from_2024-01-01": {
+    "n": 3123,
+    "events": 240,
+    "base_rate": 0.07684918347742556,
+    "auc_range": 0.6308547230893745,
+    "auc_price_level": 0.7662432073072032,
+    "event_rate_if_range_gt5": 0.3563218390804598,
+    "n_range_gt5": 87
+   }
+  },
+  "grid": [
+   {
+    "drop": 3.0,
+    "horizon_q": 2,
+    "n": 5064,
+    "lift": 2.2186257970471703,
+    "ci95": [
+     1.518069210324128,
+     3.418349159749966
+    ]
+   },
+   {
+    "drop": 3.0,
+    "horizon_q": 4,
+    "n": 4818,
+    "lift": 2.7238540916213507,
+    "ci95": [
+     2.046637447691601,
+     4.062359492200775
+    ]
+   },
+   {
+    "drop": 5.0,
+    "horizon_q": 2,
+    "n": 5064,
+    "lift": 2.014103625079447,
+    "ci95": [
+     1.1574634204624719,
+     3.5354717528007527
+    ]
+   },
+   {
+    "drop": 5.0,
+    "horizon_q": 4,
+    "n": 4818,
+    "lift": 2.0911232567878524,
+    "ci95": [
+     1.3493250843930904,
+     3.522230806899863
+    ]
+   },
+   {
+    "drop": 10.0,
+    "horizon_q": 2,
+    "n": 5064,
+    "lift": 3.1068687126390184,
+    "ci95": [
+     1.4780027142390528,
+     7.603204312345587
+    ]
+   },
+   {
+    "drop": 10.0,
+    "horizon_q": 4,
+    "n": 4818,
+    "lift": 4.201042142580989,
+    "ci95": [
+     1.9521304127587282,
+     10.574250583756706
+    ]
+   }
+  ],
+  "subsamples": {
+   "excluding_audax": {
+    "n": 4665,
+    "lift": 2.1199410312184837,
+    "ci95": [
+     1.2950659231151447,
+     3.7174641169062115
+    ]
+   },
+   "start_2021_2023": {
+    "n": 1988,
+    "lift": 2.849670024800412,
+    "ci95": [
+     1.5487149613081073,
+     5.603876263049704
+    ]
+   },
+   "start_2024_on": {
+    "n": 2830,
+    "lift": 1.4842730585222057,
+    "ci95": [
+     0.7514447050387143,
+     2.9561021751847223
+    ]
+   },
+   "three_plus_managers": {
+    "n": 1734,
+    "lift": 4.9947433783245,
+    "ci95": [
+     1.7514722520379449,
+     12.730138117026701
+    ]
+   }
+  }
+ },
+ "q4_stale": [
+  {
+   "manager": "Morgan Stanley",
+   "opportunities": 132,
+   "unchanged": 5,
+   "stale_rate": 0.03787878787878788
+  },
+  {
+   "manager": "Blue Owl",
+   "opportunities": 105,
+   "unchanged": 8,
+   "stale_rate": 0.0761904761904762
+  },
+  {
+   "manager": "Blackstone",
+   "opportunities": 99,
+   "unchanged": 8,
+   "stale_rate": 0.08080808080808081
+  },
+  {
+   "manager": "Ares",
+   "opportunities": 86,
+   "unchanged": 11,
+   "stale_rate": 0.12790697674418605
+  },
+  {
+   "manager": "Golub",
+   "opportunities": 69,
+   "unchanged": 5,
+   "stale_rate": 0.07246376811594203
+  },
+  {
+   "manager": "HPS",
+   "opportunities": 46,
+   "unchanged": 0,
+   "stale_rate": 0.0
+  },
+  {
+   "manager": "Audax",
+   "opportunities": 41,
+   "unchanged": 4,
+   "stale_rate": 0.0975609756097561
+  },
+  {
+   "manager": "New Mountain",
+   "opportunities": 40,
+   "unchanged": 3,
+   "stale_rate": 0.075
+  },
+  {
+   "manager": "Oaktree",
+   "opportunities": 39,
+   "unchanged": 0,
+   "stale_rate": 0.0
+  }
+ ]
+}
