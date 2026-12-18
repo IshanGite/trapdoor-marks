@@ -93,3 +93,10 @@ def test_quarter_returns_use_last_close_before_quarter_end():
     from trapdoor.forecast import nowcast
     p = pl.DataFrame({"date": [date(2024, 3, 28), date(2024, 6, 28), date(2024, 7, 1)], "adjClose": [100.0, 90.0, 50.0]})
     assert nowcast.quarter_returns(p, [Q[0]], "r")["r"][0] == pytest.approx(-0.10)
+
+
+def test_frozen_forecast_is_never_rewritten(tmp_path):
+    from trapdoor.forecast import freeze
+    (tmp_path / "f").mkdir()
+    with pytest.raises(FileExistsError):
+        freeze.write(pl.DataFrame({"a": [1]}), {}, {}, tmp_path / "f", tmp_path)
