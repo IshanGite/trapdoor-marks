@@ -77,3 +77,19 @@ def test_implied_loss_scales_discount_by_leverage():
 def test_common_ticker_is_the_first_listed():
     j = {"fields": ["cik", "name", "ticker", "exchange"], "data": [[7, "C", "CION", "NYSE"], [7, "C", "CICB", "NYSE"]]}
     assert implied.common_tickers(j, [7])["ticker"].to_list() == ["CION"]
+
+
+def test_software_labels_do_not_look_ahead():
+    from trapdoor.forecast import nowcast
+    s = pl.DataFrame({"cik": [1, 2, 1], "root": ["acme", "acme", "bolt"], "ddate": [Q[0], Q[1], Q[0]],
+                      "raw_ident": ["Acme Inc", "Acme Inc | Software", "Bolt LLC"]})
+    got = {(r, d): (a, b) for r, d, a, b in nowcast.software_labels(s).iter_rows()}
+    assert got[("acme", Q[0])] == (False, True)     # the software label only appears a quarter later
+    assert got[("acme", Q[1])] == (True, False)
+    assert got[("bolt", Q[0])] == (False, True)
+
+
+def test_quarter_returns_use_last_close_before_quarter_end():
+    from trapdoor.forecast import nowcast
+    p = pl.DataFrame({"date": [date(2024, 3, 28), date(2024, 6, 28), date(2024, 7, 1)], "adjClose": [100.0, 90.0, 50.0]})
+    assert nowcast.quarter_returns(p, [Q[0]], "r")["r"][0] == pytest.approx(-0.10)

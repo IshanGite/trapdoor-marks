@@ -1,4 +1,5 @@
 """python -m trapdoor.forecast walkforward
+python -m trapdoor.forecast nowcast                (needs a Tiingo key)
 python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]"""
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import ingest
-from . import implied, model, positions
+from . import implied, model, nowcast, positions
 
 ROOT = Path(__file__).resolve().parents[3]
 BDC, RESULTS = ROOT / "data" / "bdc", ROOT / "results"
@@ -30,6 +31,20 @@ def walkforward() -> None:
             g = out[f"h{h}_{name}"]["gain_full_over_own"]
             print(h, name, {m: round(v.get("auc", 0.5), 3) for m, v in out[f"h{h}_{name}"]["models"].items()}, "gain", round(g["mean"], 5), g["ci95_borrower"])
     (RESULTS / "forecast_walkforward.json").write_text(json.dumps(out, indent=1))
+
+
+def run_nowcast() -> None:
+    panel = pl.read_parquet(BDC / "panel" / "*.parquet")
+    quality = pl.read_parquet(BDC / "quality" / "*.parquet").unique(["adsh", "ddate"])
+    api = implied.Tiingo(ROOT / "data" / "prices")
+    px = [api.daily(t, date(2022, 9, 1), positions.LAST_OPEN_DATE) for t in (nowcast.LOANS, nowcast.EQUITY)]
+    labels = nowcast.software_labels(positions.schedules(panel, quality, positions.LAST_OPEN_START))
+    d = nowcast.attach(model.label(positions.build(panel, quality, 1)), labels, *px)
+    out = nowcast.score(nowcast.walk_forward(d), last=positions.LAST_OPEN_START)
+    out["label_coverage"] = {"software": d["soft"].mean(), "unknown": d["unknown"].mean()}
+    out["markdown_rate_last_date"] = dict(d.filter(pl.col("ddate") == positions.LAST_OPEN_START).group_by(pl.col("soft").cast(pl.String)).agg(pl.col("y").mean()).sort("soft").iter_rows())
+    (RESULTS / "forecast_nowcast.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(out, indent=1))
 
 
 def implied_losses(zips: list[Path], asof: date, price_date: date, start: date = date(2022, 9, 1)) -> pl.DataFrame:
@@ -56,13 +71,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m trapdoor.forecast")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("walkforward")
+    sub.add_parser("nowcast")
     i = sub.add_parser("implied")
     i.add_argument("--asof", type=date.fromisoformat, required=True)
     i.add_argument("--price-date", type=date.fromisoformat, required=True)
     i.add_argument("zips", nargs="+", type=Path)
     a = ap.parse_args()
-    if a.cmd == "walkforward":
-        walkforward()
+    if a.cmd in ("walkforward", "nowcast"):
+        {"walkforward": walkforward, "nowcast": run_nowcast}[a.cmd]()
         return
     r = implied_losses(a.zips, a.asof, a.price_date)
     out = ROOT / "data" / "implied.parquet"   # not committed: derived from licensed price data

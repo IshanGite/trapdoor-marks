@@ -74,7 +74,7 @@ def schedules(panel: pl.DataFrame, quality: pl.DataFrame, cutoff: date) -> pl.Da
     ok = quality.filter(pl.col("status") == "ok").select("adsh", "ddate").unique().with_columns(pl.lit(True).alias("gated"))
     d = d.join(first, on=["cik", "ddate", "adsh"]).join(ok, on=["adsh", "ddate"], how="left").with_columns(pl.col("gated").fill_null(False))
     d = d.filter(~pl.col("ident").str.contains(STRUCTURED))
-    d = repair.fix_idents(repair.fix_spreads(d))
+    d = repair.fix_idents(repair.fix_spreads(d.with_columns(pl.col("ident").alias("raw_ident"))))
     names = d.select("ident").unique().with_columns(pl.col("ident").map_elements(_root_of, return_dtype=pl.String).alias("root"))
     return d.with_columns(facility_class(pl.col("ident")).alias("facility_class")).join(names, on="ident").drop_nulls("root")
 
@@ -103,7 +103,7 @@ def price(d: pl.DataFrame, band: tuple[float, float], need_rate: bool) -> pl.Dat
         r = r.filter((pl.col("spread").is_not_null() | pl.col("rate").is_not_null()) & (pl.col("fair_value") > 0))
     w = pl.col("principal").filter(pl.col("spread").is_not_null()).sum()
     g = r.group_by("cik", "borrower", "ddate").agg(
-        pl.col("name").first(), pl.col("gated").first(), pl.col("filed").first(),
+        pl.col("name").first(), pl.col("root").first(), pl.col("gated").first(), pl.col("filed").first(),
         pl.col("fair_value").sum().alias("fv"), pl.col("principal").sum().alias("par"), pl.col("cost").sum().alias("cost"),
         ((pl.col("spread") * pl.col("principal")).sum() / w).fill_nan(None).alias("spread"),
         (pl.col("pik_rate").fill_null(0) > 0).any().alias("pik"))
