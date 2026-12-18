@@ -83,7 +83,7 @@ def score(w: pl.DataFrame, last: date, draws: int = 2000, seed: int = 7) -> dict
     y = w["y"].to_numpy()
     out: dict = {"n": w.height, "events": int(y.sum()), "models": {}}
     out["by_date"] = [{k: (str(v) if isinstance(v, date) else v) for k, v in r.items()} for r in
-                      w.group_by("ddate").agg(pl.len().alias("n"), pl.col("y").mean(), *[pl.col(f"p_{m}").mean() for m in ("own", *SPECS)], pl.col("loan_ret").first(), pl.col("eq").first()).sort("ddate").to_dicts()]
+                      w.group_by("ddate").agg(pl.len().alias("n"), pl.col("y").mean(), *[pl.col(f"p_{m}").mean() for m in ("own", *SPECS)]).sort("ddate").to_dicts()]
     base = model.logloss(y, w["p_own"].to_numpy())
     for m in ("own", *SPECS):
         r = {"logloss": float(model.logloss(y, w[f"p_{m}"].to_numpy()).mean()), "auc": _auc_by_date(w, m)}
