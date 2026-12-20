@@ -1,11 +1,11 @@
 """python -m trapdoor.forecast walkforward
 python -m trapdoor.forecast nowcast                (needs a Tiingo key)
-python -m trapdoor.forecast relval FILE.zip [FILE.zip ...]   (after `implied`, whose tickers and cached prices it uses)
+python -m trapdoor.forecast relval FILE.zip [FILE.zip ...]   (every release; writes results/forecast_discount.json)
 python -m trapdoor.forecast explorer                (writes site/index.html)
 python -m trapdoor.forecast prepare FILE.zip [FILE.zip ...]  (releases newer than the pinned ones)
 python -m trapdoor.forecast freeze --asof 2026-09-30 --price-date 2027-01-08 --dest forecasts/2026-09-30 FILE.zip [...]
 python -m trapdoor.forecast score --published 2027-01-15 --dest forecasts/2026-09-30 FILE.zip [...]
-python -m trapdoor.forecast implied --asof 2026-09-30 --price-date 2026-12-17 FILE.zip [FILE.zip ...]
+python -m trapdoor.forecast implied --asof 2026-09-30 FILE.zip [FILE.zip ...]
 python -m trapdoor.forecast gap --asof 2026-09-30 FILE.zip   (after `implied`; forecast loss beside implied loss, kept local)
 python -m trapdoor.forecast live                     (after `gap`; current prices, one request, writes nothing)"""
 
@@ -21,7 +21,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import ingest, panel as panel_mod, quality as quality_mod
-from . import explorer, freeze, funds, gap, holdings, implied, live, model, navlead, nowcast, positions, relval, score
+from . import explorer, freeze, funds, gap, holdings, implied, live, model, navlead, nowcast, positions, relval, score, secprice
 
 ROOT = Path(__file__).resolve().parents[3]
 BDC, FORWARD, RESULTS = ROOT / "data" / "bdc", ROOT / "data" / "forward", ROOT / "results"
@@ -55,36 +55,32 @@ def run_nowcast() -> None:
     print(json.dumps(out, indent=1))
 
 
-def implied_losses(zips: list[Path], asof: date, price_date: date, start: date = date(2022, 9, 1)) -> pl.DataFrame:
+def implied_losses(zips: list[Path], asof: date) -> pl.DataFrame:
+    """Balance sheets, and closing prices on the same date, both from the filings in `zips`. A file holds one to three months of filings."""
     from .._shared.sec import SecClient
-    parts = []
     with tempfile.TemporaryDirectory() as tmp:
-        for z in zips:
-            parts.append(implied.fund_level(ingest.extract(z, Path(tmp) / z.stem), asof))
+        dirs = [ingest.extract(z, Path(tmp) / z.stem) for z in zips]
+        book = implied.combine([implied.fund_level(x, asof) for x in dirs])
+        px = secprice.prices(pl.concat([secprice.read(x) for x in dirs]), book.with_columns(pl.lit(asof).alias("ddate"))).filter(pl.col("ddate") == asof)
         SecClient().download("https://www.sec.gov/files/company_tickers_exchange.json", Path(tmp) / "t.json")
-        funds = implied.combine(parts)
-        tick = implied.common_tickers(json.loads((Path(tmp) / "t.json").read_text()), funds["cik"].to_list())
-    api, rows = implied.Tiingo(ROOT / "data" / "prices"), []
-    for cik, t in tick.iter_rows():
-        p = api.daily(t, start, price_date)
-        if p is not None and p["date"][-1] == price_date:   # a stale last price is a halted or delisted stock
-            rows.append((cik, t, p["close"][-1], float((p["volume"] * p["close"]).tail(60).mean()) / 1e6))
-    prices = pl.DataFrame(rows, schema=["cik", "ticker", "price", "adv_musd"], orient="row")
-    r = implied.implied_loss(funds, prices)
-    print("listed, not computed:", sorted(set(tick["ticker"]) - set(r["ticker"])))
+        tick = implied.common_tickers(json.loads((Path(tmp) / "t.json").read_text()), book["cik"].to_list())
+    r = implied.implied_loss(book, tick.join(px.select("cik", "price"), on="cik"))
+    print("listed, no usable price in the filing:", sorted(set(tick["ticker"]) - set(r["ticker"])))
     return r
 
 
-def run_relval(zips: list[Path], price_end: date = date(2026, 12, 17)) -> None:
+def run_relval(zips: list[Path]) -> None:
     hist = funds.check(funds.history(zips)).filter(pl.col("ddate") <= navlead.LAST_OUTCOME)
-    f = hist.filter(pl.col("ddate") <= relval.LAST_RETURN_START)
+    f = secprice.facts(zips).filter(pl.col("ddate") <= navlead.LAST_OUTCOME)
+    px = secprice.prices(f, hist)
+    cuts = secprice.splits(px, hist)
     q = funds.quality(pl.read_parquet(BDC / "panel" / "*.parquet"), relval.LAST_RETURN_START)
-    t = pl.read_parquet(ROOT / "data" / "implied.parquet").select("cik", "ticker")
-    api = implied.Tiingo(ROOT / "data" / "prices")
-    px = {k: api.daily(k, date(2022, 9, 1), price_end) for k in t["ticker"]}
-    d = relval.add_returns(relval.add_signals(relval.panel(f, q, t, px)), px)
-    out = {"power": relval.power(d.group_by("ddate").len().sort("ddate")["len"].to_list())} | relval.evaluate(d) | {"nav_lead": navlead.evaluate(n := navlead.attach(d, hist, px)), "nav_lead_robustness": navlead.robustness(n)}
-    (ROOT / "data" / "relval.json").write_text(json.dumps(out, indent=1))   # not committed: derived from licensed price data
+    book = relval.add_signals(relval.panel(hist.filter(pl.col("ddate") <= relval.LAST_RETURN_START), q, px, cuts))
+    d = relval.add_returns(book, px, secprice.distributions(f, px), cuts)
+    n = navlead.attach(book, hist)
+    out = {"priced_fund_quarters": px.height, "funds_in_panel": book["cik"].n_unique(), "panel_fund_quarters": book.height, "no_return": book.height - d.height,
+           "power": relval.power(d.group_by("ddate").len().sort("ddate")["len"].to_list())} | relval.evaluate(d) | {"nav_lead": navlead.evaluate(n), "nav_lead_robustness": navlead.robustness(n)}
+    (RESULTS / "forecast_discount.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out, indent=1))
 
 
@@ -176,7 +172,6 @@ def main() -> None:
     sub.add_parser("live", help="discounts at current prices; writes nothing")
     i = sub.add_parser("implied")
     i.add_argument("--asof", type=date.fromisoformat, required=True)
-    i.add_argument("--price-date", type=date.fromisoformat, required=True)
     i.add_argument("zips", nargs="+", type=Path)
     v = sub.add_parser("relval")
     v.add_argument("zips", nargs="+", type=Path)
@@ -212,14 +207,11 @@ def main() -> None:
     if a.cmd in ("walkforward", "nowcast"):
         {"walkforward": walkforward, "nowcast": run_nowcast}[a.cmd]()
         return
-    r = implied_losses(a.zips, a.asof, a.price_date)
-    out = ROOT / "data" / "implied.parquet"   # not committed: derived from licensed price data
-    r.write_parquet(out)
-    liquid = r.filter(pl.col("adv_musd") >= 2)
+    r = implied_losses(a.zips, a.asof)
+    r.write_parquet(ROOT / "data" / "implied.parquet")
     with pl.Config(tbl_rows=60, tbl_cols=12):
-        print(r.select("ticker", "price", "navps", *[(pl.col(c) * 100).round(1) for c in ("premium", "already_marked", "implied_loss")], pl.col("assets_per_nav").round(2), pl.col("adv_musd").round(1)))
-    for n, x in (("all", r), ("trades $2m+/day", liquid)):
-        print(n, x.height, {c: round(x[c].median() * 100, 1) for c in ("premium", "implied_loss", "already_marked")})
+        print(r.select("ticker", "price", "navps", *[(pl.col(c) * 100).round(1) for c in ("premium", "already_marked", "implied_loss")], pl.col("assets_per_nav").round(2)))
+    print(r.height, {c: round(r[c].median() * 100, 1) for c in ("premium", "implied_loss", "already_marked")})
 
 
 if __name__ == "__main__":

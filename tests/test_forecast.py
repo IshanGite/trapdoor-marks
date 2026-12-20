@@ -113,28 +113,67 @@ def test_relval_residual_ignores_what_the_book_explains():
     assert R.add_signals(d)["residual"].arg_max() == 3
 
 
-def test_relval_never_computes_reserved_returns():
-    from trapdoor.forecast import relval as R
-    d = pl.DataFrame({"ddate": [date(2026, 3, 31)], "ticker": ["X"], "form": [date(2026, 6, 15)]})
-    assert R.add_returns(d, {"X": pl.DataFrame({"date": [date(2026, 6, 15)], "adjClose": [1.0]})}).height == 0
+def _px(rows):
+    return pl.DataFrame(rows, schema=["cik", "ddate", "price"], orient="row")
 
 
-def test_formation_waits_75_days():
+NO_SPLIT = pl.DataFrame(schema={"cik": pl.Int64, "ddate": pl.Date})
+
+
+def test_relval_returns_add_distributions_and_skip_reserved_dates():
     from trapdoor.forecast import relval as R
-    assert R.formation(date(2024, 3, 31), [date(2024, 6, 13), date(2024, 6, 14), date(2024, 6, 17)]) == date(2024, 6, 14)
+    d = pl.DataFrame({"cik": [1, 1], "ddate": [date(2025, 12, 31), date(2026, 3, 31)], "form": [date(2026, 3, 31), date(2026, 6, 30)]})
+    px = _px([(1, date(2026, 3, 31), 10.0), (1, date(2026, 6, 30), 9.0), (1, date(2026, 9, 30), 5.0)])
+    paid = pl.DataFrame({"cik": [1, 1], "ddate": [date(2026, 6, 30), date(2026, 9, 30)], "paid": [0.5, 0.5]})
+    r = R.add_returns(d, px, paid, NO_SPLIT)
+    assert r["ddate"].to_list() == [date(2025, 12, 31)] and r["ret"][0] == pytest.approx(-0.05)
+    assert R.add_returns(d, px, paid, pl.DataFrame({"cik": [1], "ddate": [date(2026, 6, 30)]})).height == 0
+
+
+def test_relval_panel_drops_a_filing_made_after_formation(monkeypatch):
+    from trapdoor.forecast import relval as R
+    monkeypatch.setattr(R, "MIN_FUNDS", 1)
+    t, f = date(2024, 3, 31), date(2024, 6, 30)
+    base = {"ddate": t, "usable": True, "navps": 10.0, "nav": 1e9, "assets": 2e9, "investments": 1.9e9}
+    funds = pl.DataFrame([{**base, "cik": 1, "filed": date(2024, 5, 8)}, {**base, "cik": 2, "filed": date(2024, 7, 1)}])
+    q = pl.DataFrame([{"cik": c, "ddate": t, "under90": 0.1, "pik_share": 0.1, "loan_mark": 0.0, "loans": 50, "loan_fv": 1e9, "loans_filed": date(2024, 5, 8)} for c in (1, 2)])
+    d = R.panel(funds, q, _px([(1, t, 9.0), (1, f, 8.0), (2, f, 8.0)]), NO_SPLIT)
+    assert d["cik"].to_list() == [1]
+    assert d["log_prem"][0] == pytest.approx(np.log(0.8)) and d["log_prem_book"][0] == pytest.approx(np.log(0.9))
+
+
+def _facts(rows):
+    return pl.DataFrame([{"adsh": a, "cik": 1, "filed": f, "ddate": d, "tag": t, "qtrs": q, "v": v} for a, f, d, t, q, v in rows], schema_overrides={"qtrs": pl.Int32})
+
+
+def test_sec_price_ignores_a_preferred_share_and_takes_the_first_filing():
+    from trapdoor.forecast import secprice as S
+    t, navs = date(2026, 9, 30), pl.DataFrame({"cik": [1], "ddate": [date(2026, 9, 30)], "navps": [5.0]})
+    f = _facts([("a", date(2026, 11, 4), t, "SharePrice", 0, 25.0), ("a", date(2026, 11, 4), t, "InvestmentCompanyMarketValuePerShare", 0, 2.0),
+                ("b", date(2026, 12, 4), t, "InvestmentCompanyMarketValuePerShare", 0, 3.0)])
+    assert S.prices(f, navs)["price"].to_list() == [2.0]
+
+
+def test_distributions_come_from_year_to_date_differences_and_are_never_zero_filled():
+    from trapdoor.forecast import secprice as S
+    tag, d = "InvestmentCompanyDistributionToShareholdersPerShare", [date(2025, 3, 31), date(2025, 6, 30), date(2025, 9, 30), date(2025, 12, 31)]
+    f = _facts([("a", date(2025, 5, 1), d[0], tag, 1, 0.4), ("b", date(2025, 8, 1), d[1], tag, 2, 0.9), ("d", date(2026, 2, 1), d[3], tag, 4, 1.8)])
+    got = dict(S.distributions(f, _px([(1, x, 10.0) for x in d])).select("ddate", "paid").iter_rows())
+    assert got == {d[0]: pytest.approx(0.4), d[1]: pytest.approx(0.5)}   # Q3 is missing, so neither Q3 nor Q4 can be built
+
+
+def test_split_is_found_only_when_price_and_nav_jump_together():
+    from trapdoor.forecast import secprice as S
+    a, b = date(2024, 3, 31), date(2024, 6, 30)
+    navs = pl.DataFrame({"cik": [1, 1, 2, 2], "ddate": [a, b, a, b], "navps": [10.0, 20.0, 10.0, 10.0]})
+    px = pl.DataFrame({"cik": [1, 1, 2, 2], "ddate": [a, b, a, b], "price": [9.0, 18.0, 9.0, 4.0]})
+    assert S.splits(px, navs)["cik"].to_list() == [1]
 
 
 def test_long_short_charges_costs():
     from trapdoor.forecast import relval as R
     d = pl.DataFrame({"ddate": [Q[0]] * 3, "cik": [1, 2, 3], "s": [0.0, 1.0, 2.0], "ret": [0.0, 0.0, 0.0]})
     assert R.long_short(d, "s")[0] == pytest.approx(-(2 * R.COST + R.BORROW / 4))
-
-
-def test_split_factor_restates_nav():
-    from trapdoor.forecast import relval as R
-    p = pl.DataFrame({"date": [date(2024, 4, 4), date(2024, 4, 5), date(2024, 4, 8)], "close": [10.0, 20.2, 20.0], "adjClose": [20.0, 20.2, 20.0]})
-    assert R.split_factor(p, date(2024, 3, 31), date(2024, 6, 14)) == pytest.approx(2.0)
-    assert R.split_factor(p, date(2024, 4, 5), date(2024, 6, 14)) == 1.0
 
 
 def test_navlead_partial_ic_finds_signal_beyond_controls():

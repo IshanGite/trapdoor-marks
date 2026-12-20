@@ -1,26 +1,31 @@
 """Which listed lenders' discounts are not explained by their loans, and does that predict returns?
 
-SPECIFICATION R1, fixed before any stock return was computed.
+SPECIFICATION R2, fixed before any R2 return was computed. R1 asked the same question with daily closes from a market-data
+vendor, whose terms do not allow keeping them. It failed, with the wrong sign, and that was known when R2 was written. R2
+repeats the rule on prices the funds report to the SEC. It is a re-run on public data, not a fresh test.
 
-Formation    quarter-end t + 75 days, first trading day. A fund enters only if its filing for t was public the day before.
+Formation    the quarter-end after book date t. A fund enters only if its filing for t was public before that day.
 Signal       minus the residual of log(price / NAV per share) on five book measures, cross-section by cross-section:
              share of senior loans marked under 90, share with PIK, loan value / cost, log(assets / NAV), log(NAV).
-             A high signal means a discount deeper than the book explains.
+             Price at formation, NAV at t. A high signal means a discount deeper than the book explains.
 Benchmark    minus log(price / NAV per share): the plain discount. The residual must beat this to be worth having.
-Return       total return to the next formation date.
-Universe     usable balance sheet, 20+ senior loan rows adding to 30-110% of investments (above that the filing repeats
-             loans or lists subtotals), 60-day average trading of $2m+ a day at formation.
+Return       price change plus distributions declared, from formation to the next quarter-end.
+Universe     exchange-listed on the cover page of the filing itself, usable balance sheet, 20+ senior loan rows adding to
+             30-110% of investments (above that the filing repeats loans or lists subtotals), market value of $200m+ at formation.
 Judged on    mean rank correlation (IC) across dates, with a t-interval over dates. Secondary: top-third minus bottom-third
              return after costs (25bp a trade on each side, 2% a year to borrow the short side).
 Reserved     no return is computed for t from 2026-03-31.
 
-Known before running: so few dates and funds cannot detect a small effect (see `power`). Only funds listed today with
-a price history are included, so merged and delisted funds are missing. Two signals are tried; both are reported.
+Changed from R1, all forced by the source: formation is about 15 days later (quarter-end prices only); a size floor stands in
+for a trading-volume floor; funds that have since merged or delisted are now included.
+
+Known before running: so few dates and funds cannot detect a small effect (see `power`). A fund that is acquired mid-quarter
+files no closing price, so its last return is missing. Two signals are tried; both are reported.
 """
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 import numpy as np
 import polars as pl
@@ -28,41 +33,25 @@ import polars as pl
 from . import positions as P
 
 COVERAGE = (0.3, 1.1)
-LAG_DAYS, MIN_LOANS, MIN_ADV, MIN_FUNDS = 75, 20, 2e6, 15
+MIN_LOANS, MIN_VALUE, MIN_FUNDS = 20, 2e8, 15
 COST, BORROW = 0.0025, 0.02
 LAST_RETURN_START = date(2025, 12, 31)
 BOOK = ["under90", "pik_share", "loan_mark", "log_lev", "log_nav"]
 SIGNALS = ["residual", "discount"]
 
 
-def formation(t: date, days: list[date]) -> date | None:
-    target = t + timedelta(days=LAG_DAYS)
-    return next((d for d in days if d >= target), None)
-
-
-def split_factor(p: pl.DataFrame, after: date, to: date) -> float:
-    """Price change from splits and spin-offs after `after` up to `to`: NAV per share is stated before them, the price after."""
-    d = p.sort("date").with_columns((pl.col("close") / pl.col("close").shift() / (pl.col("adjClose") / pl.col("adjClose").shift())).alias("j"))
-    j = d.filter((pl.col("date") > after) & (pl.col("date") <= to) & ((pl.col("j") - 1).abs() > 0.2))["j"]
-    return float(np.prod(j.to_numpy())) if len(j) else 1.0
-
-
-def panel(funds: pl.DataFrame, quality: pl.DataFrame, tickers: pl.DataFrame, prices: dict[str, pl.DataFrame]) -> pl.DataFrame:
+def panel(funds: pl.DataFrame, quality: pl.DataFrame, prices: pl.DataFrame, splits: pl.DataFrame) -> pl.DataFrame:
     """One row per fund and quarter-end with the price known at formation. Contains no returns."""
-    days = sorted(set().union(*[set(p["date"]) for p in prices.values()]))
-    d = funds.filter("usable").join(quality, on=["cik", "ddate"]).join(tickers, on="cik").filter((pl.col("loans") >= MIN_LOANS) & (pl.col("loan_fv") / pl.col("investments")).is_between(*COVERAGE))
-    rows = []
-    for r in d.iter_rows(named=True):
-        f = formation(r["ddate"], days)
-        if f is None or max(r["filed"], r["loans_filed"]) >= f:
-            continue
-        p = prices[r["ticker"]].filter(pl.col("date") <= f)
-        if not p.height or p["date"][-1] != f:
-            continue
-        adv = float((p["close"] * p["volume"]).tail(60).mean())
-        rows.append({"cik": r["cik"], "ticker": r["ticker"], "ddate": r["ddate"], "form": f, "log_prem": float(np.log(p["close"][-1] / (r["navps"] * split_factor(p, r["ddate"], f)))), "adv": adv,
-                     "under90": r["under90"], "pik_share": r["pik_share"], "loan_mark": r["loan_mark"], "log_lev": float(np.log(r["assets"] / r["nav"])), "log_nav": float(np.log(r["nav"]))})
-    out = pl.DataFrame(rows).filter(pl.col("adv") >= MIN_ADV).sort("ddate", "cik")
+    form = P.qend(pl.col("ddate"), 1)
+    d = funds.filter("usable").join(quality, on=["cik", "ddate"]).filter((pl.col("loans") >= MIN_LOANS) & (pl.col("loan_fv") / pl.col("investments")).is_between(*COVERAGE))
+    d = d.with_columns(form.alias("form")).filter(pl.max_horizontal("filed", "loans_filed") < pl.col("form"))
+    at = prices.select("cik", "ddate", "price")
+    d = (d.join(at.rename({"ddate": "form", "price": "price_form"}), on=["cik", "form"]).join(at.rename({"price": "price_book"}), on=["cik", "ddate"], how="left")
+         .join(splits.rename({"ddate": "form"}), on=["cik", "form"], how="anti"))
+    out = d.select("cik", "ddate", "form", (pl.col("price_form") / pl.col("navps")).log().alias("log_prem"), (pl.col("price_book") / pl.col("navps")).log().alias("log_prem_book"),
+                   (pl.col("price_form") * pl.col("nav") / pl.col("navps")).alias("value"), "under90", "pik_share", "loan_mark",
+                   (pl.col("assets") / pl.col("nav")).log().alias("log_lev"), pl.col("nav").log().alias("log_nav"))
+    out = out.filter(pl.col("value") >= MIN_VALUE).sort("ddate", "cik")
     return out.filter(pl.len().over("ddate") >= MIN_FUNDS)
 
 
@@ -82,20 +71,13 @@ def add_signals(d: pl.DataFrame) -> pl.DataFrame:
     return pl.concat(parts)
 
 
-def add_returns(d: pl.DataFrame, prices: dict[str, pl.DataFrame]) -> pl.DataFrame:
-    d = d.filter(pl.col("ddate") <= LAST_RETURN_START)
-    days = sorted(set().union(*[set(p["date"]) for p in prices.values()]))
-    out = []
-    for r in d.iter_rows(named=True):
-        end = formation(_next_quarter_end(r["ddate"]), days)
-        p = prices[r["ticker"]]
-        a, b = p.filter(pl.col("date") == r["form"])["adjClose"], p.filter(pl.col("date") <= end)["adjClose"]
-        out.append(float(b[-1] / a[0] - 1))
-    return d.with_columns(pl.Series("ret", out))
-
-
-def _next_quarter_end(t: date) -> date:
-    return pl.DataFrame({"x": [t]}).select(P.qend(pl.col("x"), 1))["x"][0]
+def add_returns(d: pl.DataFrame, prices: pl.DataFrame, paid: pl.DataFrame, splits: pl.DataFrame) -> pl.DataFrame:
+    """Formation to the next quarter-end. Rows with no closing price, distribution figure or comparable share are dropped."""
+    d = d.filter(pl.col("ddate") <= LAST_RETURN_START).with_columns(P.qend(pl.col("form"), 1).alias("end"))
+    p = prices.select("cik", "ddate", "price")
+    return (d.join(p.rename({"ddate": "form", "price": "_a"}), on=["cik", "form"]).join(p.rename({"ddate": "end", "price": "_b"}), on=["cik", "end"])
+            .join(paid.rename({"ddate": "end"}), on=["cik", "end"]).join(splits.rename({"ddate": "end"}), on=["cik", "end"], how="anti")
+            .with_columns(((pl.col("_b") + pl.col("paid")) / pl.col("_a") - 1).alias("ret")).drop("_a", "_b", "paid", "end").sort("ddate", "cik"))
 
 
 def ic(d: pl.DataFrame, s: str) -> np.ndarray:
