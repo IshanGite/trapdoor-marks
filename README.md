@@ -23,7 +23,7 @@ Mostly it does not, and the tests below show exactly where each idea broke.
 | Does disagreement between lenders warn of a markdown? | **In old data, yes. As a forecast, no.** | 2.09x as many markdowns (95% CI 1.26–3.46), then no reliable gain out of sample |
 | Can a richer model predict which loans are cut next? | **It ranks better and still fails.** | AUC 0.73 against 0.67 over 125,873 loan-quarters, but its probabilities are no better |
 | Do public markets see it first? | **Once.** | All of the gain came from the 2026 Q1 software shock, so the model was not adopted |
-| Is a lender trading far below its reported value a bargain? | **No, a warning.** | Buying the discount failed; deeper discounts came before cuts in reported value (rank correlation −0.31, CI −0.42 to −0.20) |
+| Is a lender trading far below its reported value a bargain? | **No, a warning.** | Buying the discount failed; deeper discounts came before cuts in reported value (rank correlation −0.38, CI −0.57 to −0.19) |
 
 A fund's own recent cuts predict its next one about as well as the market discount does. Every result, including the ones that
 failed, is in [`docs/RESULTS.md`](docs/RESULTS.md) and [`docs/FORECAST.md`](docs/FORECAST.md).
@@ -36,7 +36,7 @@ flowchart LR
   B --> C{Adds up to the<br/>reported total?}
   C --> D[Same borrower<br/>across lenders]
   D --> E[Walk-forward<br/>forecasts]
-  F[Daily share prices] --> G[Loss implied by<br/>the discount]
+  F[Share prices the funds<br/>report to the SEC] --> G[Loss implied by<br/>the discount]
   E --> H[Frozen, hashed<br/>forecast files]
   G --> H
   H --> I[Scored once, when<br/>the next filings arrive]
@@ -44,12 +44,13 @@ flowchart LR
 
 - **No looking ahead.** Each forecast trains only on loans whose outcome was already known. Rebuilding every past date from what
   had been filed by then moved no AUC by more than 0.0001.
+- **No paid data.** Share prices, fund distributions and ETF returns all come from SEC filings, so every result can be rebuilt
+  and shared.
 - **Judged against the dumb answer.** A model has to beat the loan's own price, not a coin flip. Intervals resample whole
   borrowers, because the same company appears in many funds.
 - **Methods committed before results.** For the discount and market tests, each specification was committed before its score
   (commit dates are self-reported; see [the note](docs/FORECAST.md)).
-- **Forecasts that cannot be edited.** The freeze tool refuses to overwrite, refuses uncommitted code and refuses partial market
-  data. The scorer refuses a file whose hash has changed.
+- **Forecasts that cannot be edited.** The freeze tool refuses to overwrite, and refuses uncommitted code. The scorer refuses a file whose hash has changed.
 - **Messy data treated as the main problem.** Filings repeat loans, list subtotals, change formats between years, and report undrawn
   credit lines in ways that look like 60-cent loans. Known defects are listed in [`docs/ERRATA.md`](docs/ERRATA.md).
 

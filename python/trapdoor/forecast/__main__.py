@@ -66,7 +66,7 @@ def implied_losses(zips: list[Path], asof: date) -> pl.DataFrame:
         SecClient().download("https://www.sec.gov/files/company_tickers_exchange.json", Path(tmp) / "t.json")
         tick = implied.common_tickers(json.loads((Path(tmp) / "t.json").read_text()), book["cik"].to_list())
     r = implied.implied_loss(book, tick.join(px.select("cik", "price"), on="cik"))
-    print("listed, no usable price in the filing:", sorted(set(tick["ticker"]) - set(r["ticker"])))
+    print("listed, no usable price or balance sheet in the filing:", sorted(set(tick["ticker"]) - set(r["ticker"])))
     return r
 
 

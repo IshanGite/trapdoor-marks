@@ -40,7 +40,8 @@ def forecast(panel: pl.DataFrame, quality: pl.DataFrame, asof: date, horizons: t
     for h in horizons:
         tr = training(panel, quality, asof, h)
         p = model.predict(tr, b)
-        out = out.with_columns(pl.Series(f"p_markdown_{h}q", p[which]).round(6), pl.Series(f"p_baserate_{h}q", p["base"]).round(6))
+        out = out.with_columns(pl.Series(f"p_markdown_{h}q", p[which]).round(6), pl.Series(f"p_baserate_{h}q", p["base"]).round(6),
+                               pl.Series(f"p_challenger_{h}q", p["full"]).round(6))
         meta["horizons"][str(h)] = {"training_rows": tr.height, "training_events": int(tr["y"].sum()), "last_training_start": str(tr["ddate"].max()), "mean_p": float(p[which].mean())}
     return out, meta
 
