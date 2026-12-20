@@ -57,6 +57,9 @@ flowchart LR
 **Next:** quarterly forecasts published before most funds report, starting in January 2027. The rules were registered on 20 December 2026
 in [`specs/F1.yaml`](specs/F1.yaml), before any forecast was made. Nothing has been forecast live yet.
 
+**Sister project:** [trapdoor-engine](https://github.com/IshanGite/trapdoor-engine) reads the loan contract itself, finds the most a
+borrower could legally take from its lenders, and proves the limit.
+
 ## Study 1 in detail: what survived and what did not
 
 Follow the manager with the **highest** mark on a borrower's senior debt. Does its own mark fall 5+ points within
