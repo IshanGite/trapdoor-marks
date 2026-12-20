@@ -54,8 +54,10 @@ flowchart LR
 - **Messy data treated as the main problem.** Filings repeat loans, list subtotals, change formats between years, and report undrawn
   credit lines in ways that look like 60-cent loans. Known defects are listed in [`docs/ERRATA.md`](docs/ERRATA.md).
 
-**Next:** quarterly forecasts published before most funds report, starting in January 2027. The rules were registered on 20 December 2026
-in [`specs/F1.yaml`](specs/F1.yaml), before any forecast was made. Nothing has been forecast live yet.
+**Now live: a forecast whose hash breaks if anyone edits it.** On 20 December 2026, [`forecasts/2026-09-30`](forecasts/2026-09-30) published a markdown
+probability for 14,519 loans at 136 funds, and a ranking of 29 listed funds by expected fall in net asset value. The funds' next quarter had not
+closed yet. It will be scored once those filings are in, win or lose, under rules registered beforehand in [`specs/F1.yaml`](specs/F1.yaml).
+Three more quarters follow.
 
 **Sister project:** [trapdoor-engine](https://github.com/IshanGite/trapdoor-engine) reads the loan contract itself, finds the most a
 borrower could legally take from its lenders, and proves the limit.

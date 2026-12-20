@@ -139,11 +139,18 @@ Negative means a deeper discount comes before a larger fall in NAV per share.
 rewritten once, on 2026-12-18, to remove commit-message trailers and some market returns derived from a vendor's prices. No code,
 specification or reported score changed. The registered forecasts below will rely on public push times instead.
 
-## Forecasts fixed in advance (not started)
+## Forecasts fixed in advance (book 1 of 4 published)
 
 Everything above looks backwards. [`specs/F1.yaml`](../specs/F1.yaml) sets out a forward test: four quarterly loan books,
 each forecast by own price and by the full model as challenger, plus a ranking of listed funds by expected NAV cut. The files
 are to be made public before most funds report, and scored once. The rules are **registered** in `registry/registry.jsonl`.
+
+| Book | Published | Loans | Funds with loans | Listed funds ranked | Mean chance of a markdown next quarter | Within a year | Result |
+|---|---|---|---|---|---|---|---|
+| [2026-09-30](../forecasts/2026-09-30) | 2026-12-20 | 14,519 | 136 | 29 | 1.2% | 5.2% | not scored yet |
+
+A markdown is a fall of 5 or more points in price, with value to cost down 3 or more. `meta.json` in each folder holds the SHA-256 of the forecast, of every input file and of the rules, and the code commit. The book was
+built from the SEC's November 2026 release, the latest one out on that day.
 
 - The challenger replaces own price only if its pooled gain is clearly positive **and** it wins in at least three books.
   In the backtest the full model ranked better but its gain could not be told from zero.
