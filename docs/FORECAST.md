@@ -141,11 +141,11 @@ specification or reported score changed. The registered forecasts below will rel
 
 ## Forecasts fixed in advance (not started)
 
-Everything above looks backwards. [`specs/F1_DRAFT.yaml`](../specs/F1_DRAFT.yaml) sets out a forward test: four quarterly loan books,
+Everything above looks backwards. [`specs/F1.yaml`](../specs/F1.yaml) sets out a forward test: four quarterly loan books,
 each forecast by own price and by the full model as challenger, plus a ranking of listed funds by expected NAV cut. The files
-are to be made public before most funds report, and scored once. The rules are a **draft** until registered.
+are to be made public before most funds report, and scored once. The rules are **registered** in `registry/registry.jsonl`.
 
-- The challenger replaces own price only if its pooled gain is clearly positive **and** it wins in at least three of the four books.
+- The challenger replaces own price only if its pooled gain is clearly positive **and** it wins in at least three books.
   In the backtest the full model ranked better but its gain could not be told from zero.
 - `freeze` refuses to overwrite, or to run on uncommitted code. `score` refuses a file
   whose hash has changed.

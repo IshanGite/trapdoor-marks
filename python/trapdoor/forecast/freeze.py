@@ -17,7 +17,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import match
-from . import model, positions as P
+from . import funds as F, model, navlead, positions as P, secprice
 
 
 def book(panel: pl.DataFrame, quality: pl.DataFrame, asof: date) -> pl.DataFrame:
@@ -50,6 +50,17 @@ def fund_ranks(signals: pl.DataFrame) -> pl.DataFrame:
     """`signals` has cik, ticker, log_prem, nav_prev, nav_prev3. Rank 1 is the fund expected to cut NAV most. """
     d = signals.drop_nulls(["log_prem", "nav_prev", "nav_prev3"]).sort("cik")
     return d.select("cik", "ticker", *[pl.col(c).rank("ordinal").cast(pl.Int64).alias(n) for c, n in (("log_prem", "rank_discount"), ("nav_prev", "rank_nav_1q"), ("nav_prev3", "rank_nav_3q"))])
+
+
+def run(panel: pl.DataFrame, quality: pl.DataFrame, zips: list[Path], listed: pl.DataFrame, asof: date) -> tuple[pl.DataFrame, dict, pl.DataFrame]:
+    """Loan forecasts and fund ranks for one book. Share prices are the funds' own, at `asof`. `listed` is the output of
+    `implied` for the same date, which says which funds have a common-stock ticker."""
+    if "asof" not in listed.columns or listed["asof"].unique().to_list() != [asof]:
+        raise ValueError(f"run `implied --asof {asof}` first; the table of listed funds is for another date")
+    out, meta = forecast(panel, quality, asof)
+    hist = F.check(F.history(zips)).filter(pl.col("ddate") <= asof)
+    px = secprice.prices(secprice.facts(zips), hist)
+    return out, meta, fund_ranks(navlead.signals(hist, px, listed.select("cik", "ticker"), asof))
 
 
 def write(out: pl.DataFrame, meta: dict, inputs: dict[str, str], dest: Path, root: Path, funds: pl.DataFrame | None = None) -> dict:

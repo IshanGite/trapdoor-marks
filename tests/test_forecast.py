@@ -285,3 +285,137 @@ def test_gap_losses_use_the_worst_mark_for_events_and_the_last_mark_below_95():
     values = pl.DataFrame({"cik": [1, 1], "borrower": ["a", "a"], "ddate": [d1, d2], "fc": [40.0, 60.0]})
     assert gap.severity(start.head(1), values) == pytest.approx(0.40)
     assert gap.further_loss(start, values) == pytest.approx((0.25 + 0.0) / 2)
+
+
+# -- F1: freeze, score, decide -------------------------------------------------------------------------
+def _scored_book(dest, asof, rng, skill, n=400):
+    """A book already scored: the challenger is right to the degree `skill`, and own price knows only the average."""
+    import hashlib, json
+    y = rng.random(n) < 0.1
+    p = np.clip(0.1 + skill * (y - 0.1), 0.01, 0.99)
+    pl.DataFrame({"cik": range(n), "borrower": [f"b{asof}{i}" for i in range(n)], "ddate": [asof] * n, "state": ["markdown" if v else "held" for v in y],
+                  "p_baserate_1q": [0.1] * n, "p_markdown_1q": [0.1] * n, "p_challenger_1q": p}).write_csv(dest / "scored_loans.csv")
+    m = 30
+    disc = rng.permutation(m) + 1
+    pl.DataFrame({"cik": range(m), "ticker": [f"T{i}" for i in range(m)], "rank_discount": disc, "rank_nav_1q": rng.permutation(m) + 1, "rank_nav_3q": rng.permutation(m) + 1,
+                  "nav_change": disc / 1000 + rng.normal(0, 0.005, m), "quarter": [str(asof)] * m}).write_csv(dest / "scored_funds.csv")
+    sha = {f: hashlib.sha256((dest / f).read_bytes()).hexdigest() for f in ("scored_loans.csv", "scored_funds.csv")}
+    (dest / "score.json").write_text(json.dumps({"asof": str(asof), "rows_sha256": sha}))
+
+
+def _books(tmp_path, skills, dates=None):
+    from trapdoor.forecast import score
+    rng, out = np.random.default_rng(1), []
+    for asof, skill in zip(dates or score.BOOKS, skills):
+        dest = tmp_path / str(asof)
+        dest.mkdir()
+        _scored_book(dest, asof, rng, skill)
+        out.append(dest)
+    return out
+
+
+def test_decide_adopts_a_challenger_that_wins_every_book(tmp_path):
+    from trapdoor.forecast import score
+    r = score.decide(_books(tmp_path, [0.3] * 4))
+    assert r["adopt_challenger"] and r["books_won"] == 4 and r["missed"] == [] and r["fund_signal_supported"]
+
+
+def test_decide_rejects_a_gain_that_comes_from_one_book(tmp_path):
+    from trapdoor.forecast import score
+    r = score.decide(_books(tmp_path, [0.9, -0.02, -0.02, 0.9]))
+    assert r["loans"]["models"]["p_challenger_1q"]["gain_over_own_price"]["ci95_borrower"][0] > 0
+    assert r["books_won"] == 2 and not r["adopt_challenger"]
+
+
+def test_decide_makes_no_decision_on_two_books_and_lists_the_missed(tmp_path):
+    from trapdoor.forecast import score
+    r = score.decide(_books(tmp_path, [0.3, 0.3]))
+    assert r["decision"].startswith("none") and r["missed"] == ["2027-03-31", "2027-06-30"] and "adopt_challenger" not in r
+
+
+def test_decide_refuses_changed_rows_and_books_that_are_not_f1s(tmp_path):
+    from trapdoor.forecast import score
+    dests = _books(tmp_path, [0.3] * 3)
+    f = dests[1] / "scored_loans.csv"
+    f.write_text(f.read_text().replace("held", "markdown", 1))
+    with pytest.raises(ValueError, match="changed after it was scored"):
+        score.decide(dests)
+    other = tmp_path / "x"
+    other.mkdir()
+    with pytest.raises(ValueError, match="not F1's books"):
+        score.decide(_books(other, [0.3] * 3, [date(2025, 9, 30), date(2026, 9, 30), date(2026, 12, 31)]))
+
+
+def test_score_run_is_once_only_and_refuses_a_late_publication(tmp_path, monkeypatch):
+    import hashlib, json
+    from trapdoor.forecast import score
+    (tmp_path / "forecast.csv").write_text("cik,asof\n1,2026-09-30\n")
+    sha = hashlib.sha256((tmp_path / "forecast.csv").read_bytes()).hexdigest()
+    (tmp_path / "meta.json").write_text(json.dumps({"asof": "2026-09-30", "forecast_sha256": sha}))
+    scored = pl.DataFrame({"cik": [1], "borrower": ["b"], "ddate": [date(2026, 9, 30)], "state": ["held"], "p_markdown_1q": [0.1], "p_markdown_4q": [0.2]})
+    monkeypatch.setattr(score, "outcomes", lambda *a: scored)
+    monkeypatch.setattr(score, "loans", lambda d, h: {"n": d.height})
+    with pytest.raises(ValueError, match="too late"):
+        score.run(tmp_path, date(2027, 2, 1), None, None, None)
+    score.run(tmp_path, date(2027, 1, 31), None, None, None)
+    assert "p_markdown_4q" not in (tmp_path / "scored_loans.csv").read_text()
+    with pytest.raises(FileExistsError):
+        score.run(tmp_path, date(2027, 1, 31), None, None, None)
+    score.run(tmp_path, date(2027, 1, 31), None, None, None, h=4)
+    assert (tmp_path / "score_4q.json").exists()
+
+
+def test_funds_that_filed_before_publication_are_dropped():
+    from trapdoor.forecast import score
+    a, b = date(2026, 9, 30), date(2026, 12, 31)
+    hist = pl.DataFrame({"cik": [1, 1, 2, 2], "ddate": [a, b, a, b], "filed": [date(2026, 11, 5), date(2027, 1, 20), date(2026, 11, 5), date(2027, 2, 20)],
+                         "navps": [10.0, 9.0, 10.0, 9.5], "shares": [1e6] * 4})
+    ranks = pl.DataFrame({"cik": [1, 2], "ticker": ["A", "B"], "rank_discount": [1, 2], "rank_nav_1q": [1, 2], "rank_nav_3q": [1, 2]})
+    d = score.fund_outcomes(ranks, hist, a, date(2027, 1, 25))
+    assert d["cik"].to_list() == [2] and d["nav_change"][0] == pytest.approx(np.log(0.95))
+
+
+def test_freeze_refuses_a_fund_list_from_another_date():
+    from trapdoor.forecast import freeze
+    for listed in (pl.DataFrame({"cik": [1], "ticker": ["A"]}), pl.DataFrame({"cik": [1], "ticker": ["A"], "asof": [date(2026, 6, 30)]})):
+        with pytest.raises(ValueError, match="another date"):
+            freeze.run(None, None, [], listed, date(2026, 9, 30))
+
+
+def test_f1_rules_match_the_code():
+    from pathlib import Path
+    from trapdoor._shared import prereg
+    from trapdoor.forecast import score
+    root = Path(__file__).resolve().parents[1]
+    s = prereg.load_spec("F1", root / "specs")
+    p = s["parameters"]
+    assert tuple(s["freezes"]["books"]) == score.BOOKS
+    assert (p["publish_within_days"], p["min_books"], p["books_the_challenger_must_win"], p["alpha"]) == (score.PUBLISH_DAYS, score.MIN_BOOKS, score.MIN_BOOKS, score.ALPHA)
+    assert p["at_risk_price"] == P.AT_RISK
+    import inspect
+    assert inspect.signature(score.funds).parameters["draws"].default == p["permutation_draws"]
+    assert inspect.signature(score.loans).parameters["draws"].default == p["bootstrap_draws"]
+    prereg.spec_digest(s)   # every listed module can be found
+
+
+def test_f1_locks_every_module_its_code_imports():
+    import ast
+    import importlib.util as iu
+    from pathlib import Path
+    from trapdoor._shared import prereg
+    listed = set(prereg.load_spec("F1", Path(__file__).resolve().parents[1] / "specs")["code"]["modules"])
+
+    def is_file(name: str) -> bool:
+        try:
+            found = iu.find_spec(name)
+        except ModuleNotFoundError:   # a function or constant, not a module
+            return False
+        return found is not None and found.submodule_search_locations is None
+
+    for module in listed:
+        for node in ast.walk(ast.parse(Path(iu.find_spec(module).origin).read_text())):
+            if isinstance(node, ast.ImportFrom) and node.level:
+                base = iu.resolve_name("." * node.level + (node.module or ""), module.rsplit(".", 1)[0])
+                used = {n for n in (base, *(f"{base}.{a.name}" for a in node.names)) if is_file(n)}
+                used -= {"trapdoor._shared.sec"}   # only downloads; the files it fetches are pinned by hash
+                assert used <= listed, f"{module} imports {used - listed}"

@@ -1,0 +1,78 @@
+# Registered in registry/registry.jsonl. Changing a rule or a listed module is a new trial.
+# The first freeze must be public by 2027-01-31.
+id: F1
+version: 1
+status: confirmatory
+title: "Frozen forecasts of loan markdowns and fund NAV changes, one quarter ahead"
+hypothesis: >
+  Loans: the full model forecasts which loans carried at 95+ are marked down next quarter better than the loan's own price
+  does, by log loss. Funds: a listed fund trading at a deeper discount to NAV has a larger fall in NAV per share next
+  quarter, beyond what its own NAV history shows.
+history: >
+  Found by looking at the past (docs/FORECAST.md). Loans: one quarter ahead the full model ranked better than own price
+  (AUC 0.73 against 0.67), but its log-loss gain of 0.0006 could not be told from zero. Funds: deeper discounts came before
+  larger NAV falls (partial rank correlation -0.38; -0.22 after also controlling for three quarters of the fund's own NAV history).
+source:
+  data: "SEC BDC Data Sets only, including share prices. SHA-256 of every SEC file is in each meta.json"
+  pipeline: "python -m trapdoor.forecast prepare / implied / freeze / score"
+code:
+  modules: ["trapdoor.forecast.positions", "trapdoor.forecast.model", "trapdoor.forecast.secprice", "trapdoor.forecast.implied", "trapdoor.forecast.freeze",
+            "trapdoor.forecast.score", "trapdoor.forecast.funds", "trapdoor.forecast.navlead", "trapdoor.forecast.relval",
+            "trapdoor.marks.ingest", "trapdoor.marks.match", "trapdoor.marks.panel", "trapdoor.marks.repair"]
+parameters:
+  at_risk_price: 95
+  price_drop_pts: 5
+  value_to_cost_drop_pts: 3
+  publish_within_days: 31
+  min_books: 3
+  books_the_challenger_must_win: 3
+  bootstrap_draws: 2000
+  permutation_draws: 20000
+  seed: 7
+  alpha: 0.05
+freezes:
+  books: [2026-09-30, 2026-12-31, 2027-03-31, 2027-06-30]
+  when: >
+    After the book's own filings are in the SEC data set, and public within 31 days of the outcome quarter's close.
+    A book missed is reported as missed and not replaced.
+  training: >
+    Start dates to 2025-12-31 only, for all four books. Each freeze fits the same model to the same closed outcomes, so no later
+    outcome enters it.
+  timestamp: "the commit holding the file is pushed to the public repository; the push time is the publication time"
+loans:
+  population: "every loan carried at 95+ on the book date, as selected by freeze.book"
+  event: "price down 5+ points and value / cost down 3+ points by the next quarter-end (positions.outcomes)"
+  exits: "counted as no event. Loans whose outcome cannot be judged are dropped and counted"
+  early_filers: "funds whose outcome filing was public on or before the publication date are dropped, from the loans and from the fund ranking"
+  models: {p_baserate_1q: "past event rate", p_markdown_1q: "own price, the default", p_challenger_1q: "the full model (model.predict, 'full')"}
+  primary: "mean log-loss gain of the challenger over own price, pooled over the four books, 95% borrower-cluster bootstrap"
+  adopt_challenger_if: "the pooled interval is above zero AND the gain is positive in at least three books, which means all of them if only three are frozen"
+  why_both: "one shock quarter can supply a whole pooled gain, as it did for a market-return model tested earlier"
+  secondary: "AUC within each book; mean forecast against the actual rate; the same test for own price over the base rate"
+  four_quarter: "p_markdown_4q for the first book is scored once, against p_baserate_4q, and decides nothing"
+funds:
+  population: "listed BDCs whose filing reports a share price and a usable balance sheet, with three quarters of NAV history"
+  signal: "rank of price / NAV per share, both as reported for the book date"
+  outcome: >
+    Log change in NAV per share from the book date to the next quarter-end. A fund whose share count and NAV show a split in
+    that quarter is dropped, not restated.
+  known_case: "ICMB agreed to merge with BCIC in November 2026, so its price follows the deal. It stays in, because the rule was set without it"
+  primary: "mean rank correlation after removing the fund's one- and three-quarter NAV changes; one-sided permutation p over the four books"
+  supported_if: "p < 0.05"
+  power: >
+    About 0.68 by simulation if the true partial correlation is -0.2 and 29 funds enter each book, the number with usable data at
+    2026-09-30. Treats funds as independent, so it is optimistic.
+  difference_from_exploration: "controls are one- and three-quarter NAV changes only; N2 also controlled for loan quality"
+analysis_plan:
+  scoring: >
+    score.run scores each book once, when the SEC data set holding most of its outcome filings is published, and stores the rows
+    it used. The result is reported whichever way it goes.
+  decision: >
+    score.decide pools the stored rows of every frozen book once, after the last is scored. A book missed is listed as missed.
+    With fewer than three books, no decision is made.
+  second_look: "none. Scores of single books are published as they arrive but decide nothing"
+kill_criteria: >
+  Loans: if either adoption condition fails, own price stays the forecast and the full model is reported as not better. Funds: if
+  p >= 0.05, the claim that a discount warns of a NAV cut is reported as not confirmed. Changing any parameter or any listed
+  module is a new trial and must be registered first.
+M1: "M1 uses some of the same outcomes for a different claim. Its specification is unchanged and nothing learned here may alter it."

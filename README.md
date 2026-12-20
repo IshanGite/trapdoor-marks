@@ -54,8 +54,8 @@ flowchart LR
 - **Messy data treated as the main problem.** Filings repeat loans, list subtotals, change formats between years, and report undrawn
   credit lines in ways that look like 60-cent loans. Known defects are listed in [`docs/ERRATA.md`](docs/ERRATA.md).
 
-**Next:** quarterly forecasts published before most funds report, starting in January 2027. The rules are drafted in
-[`specs/F1_DRAFT.yaml`](specs/F1_DRAFT.yaml). Nothing has been forecast live yet.
+**Next:** quarterly forecasts published before most funds report, starting in January 2027. The rules were registered on 20 December 2026
+in [`specs/F1.yaml`](specs/F1.yaml), before any forecast was made. Nothing has been forecast live yet.
 
 ## Study 1 in detail: what survived and what did not
 

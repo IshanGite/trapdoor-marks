@@ -5,7 +5,8 @@ python -m trapdoor.forecast relval FILE.zip [FILE.zip ...]   (every release; wri
 python -m trapdoor.forecast explorer                (writes site/index.html)
 python -m trapdoor.forecast prepare FILE.zip [FILE.zip ...]  (releases newer than the pinned ones)
 python -m trapdoor.forecast freeze --asof 2026-09-30 --dest forecasts/2026-09-30 FILE.zip [...]
-python -m trapdoor.forecast score --published 2027-01-15 --dest forecasts/2026-09-30 FILE.zip [...]
+python -m trapdoor.forecast score --published 2027-01-15 --dest forecasts/2026-09-30 FILE.zip [...]   (--horizon 4 for the one-year forecast)
+python -m trapdoor.forecast decide forecasts/*       (F1's decision, once, after the last book is scored)
 python -m trapdoor.forecast implied --asof 2026-09-30 FILE.zip [FILE.zip ...]
 python -m trapdoor.forecast gap --asof 2026-09-30 FILE.zip   (after `implied`; forecast loss beside implied loss)
 python -m trapdoor.forecast live                     (after `gap`; current prices, one request, writes nothing)"""
@@ -126,24 +127,28 @@ def run_etf_returns() -> None:
     print(d.group_by("ticker").agg(pl.len(), pl.col("month").min().alias("first"), pl.col("month").max().alias("last")))
 
 
+def registered() -> str:
+    """The digest of F1's registered rules and code. Raises if either has changed since registration."""
+    from .._shared import prereg
+    return prereg.spec_digest(prereg.require_registered("F1", prereg.Registry(ROOT / "registry" / "registry.jsonl"), ROOT / "specs"))[0]
+
+
 def run_freeze(asof: date, dest: Path, zips: list[Path]) -> None:
-    """Uses only what the filings in `zips` and the prepared panels hold. Share prices are the funds' own, at `asof`."""
-    panel, quality = everything()
-    out, meta = freeze.forecast(panel, quality, asof)
-    hist = funds.check(funds.history(zips)).filter(pl.col("ddate") <= asof)
-    tick = pl.read_parquet(ROOT / "data" / "implied.parquet").select("cik", "ticker")
-    ranks = freeze.fund_ranks(navlead.signals(hist, secprice.prices(secprice.facts(zips), hist), tick, asof))
-    sha = {z.name: hashlib.sha256(z.read_bytes()).hexdigest() for z in zips}
-    print(json.dumps(freeze.write(out, meta, sha, dest, ROOT, ranks), indent=1))
+    digest, listed = registered(), ROOT / "data" / "implied.parquet"
+    out, meta, ranks = freeze.run(*everything(), zips, pl.read_parquet(listed), asof)
+    sha = {z.name: hashlib.sha256(z.read_bytes()).hexdigest() for z in [*zips, listed]}
+    print(json.dumps(freeze.write(out, {**meta, "spec_digest": digest}, sha, dest, ROOT, ranks), indent=1))
 
 
-def run_score(dest: Path, published: date, zips: list[Path]) -> None:
-    out, ranks, meta = score.load(dest)
-    panel, quality = everything()
-    res = {"asof": meta["asof"], "published": str(published), "loans_1q": score.loans(score.outcomes(out, panel, quality, 1, published), 1)}
-    nav = navlead.next_change(funds.check(funds.history(zips)), ranks, date.fromisoformat(meta["asof"]))
-    res["funds"] = score.funds(ranks.join(nav, on="cik").with_columns(pl.lit(meta["asof"]).alias("quarter")))
-    (dest / "score.json").write_text(json.dumps(res, indent=1) + "\n")
+def run_score(dest: Path, published: date, zips: list[Path], h: int) -> None:
+    registered()
+    print(json.dumps(score.run(dest, published, *everything(), funds.check(funds.history(zips)), h), indent=1))
+
+
+def run_decide(dests: list[Path]) -> None:
+    registered()
+    res = score.decide(dests)
+    (RESULTS / "f1_decision.json").write_text(json.dumps(res, indent=1) + "\n")
     print(json.dumps(res, indent=1))
 
 
@@ -187,7 +192,9 @@ def main() -> None:
     fr = sub.add_parser("freeze")
     fr.add_argument("--asof", type=date.fromisoformat, required=True)
     sc = sub.add_parser("score")
-    sc.add_argument("--published", type=date.fromisoformat, required=True)
+    sc.add_argument("--published", type=date.fromisoformat, required=True, help="the day the forecast was pushed")
+    sc.add_argument("--horizon", type=int, choices=(1, 4), default=1)
+    sub.add_parser("decide", help="F1's decision, after the last book is scored").add_argument("dests", nargs="+", type=Path)
     for x in (fr, sc):
         x.add_argument("--dest", type=Path, required=True)
         x.add_argument("zips", nargs="+", type=Path)
@@ -205,14 +212,16 @@ def main() -> None:
     if a.cmd == "freeze":
         return run_freeze(a.asof, a.dest, a.zips)
     if a.cmd == "score":
-        return run_score(a.dest, a.published, a.zips)
+        return run_score(a.dest, a.published, a.zips, a.horizon)
+    if a.cmd == "decide":
+        return run_decide(a.dests)
     if a.cmd == "relval":
         return run_relval(a.zips)
     if a.cmd in ("walkforward", "nowcast"):
         {"walkforward": walkforward, "nowcast": run_nowcast}[a.cmd]()
         return
     r = implied_losses(a.zips, a.asof)
-    r.write_parquet(ROOT / "data" / "implied.parquet")
+    r.with_columns(pl.lit(a.asof).alias("asof")).write_parquet(ROOT / "data" / "implied.parquet")
     with pl.Config(tbl_rows=60, tbl_cols=12):
         print(r.select("ticker", "price", "navps", *[(pl.col(c) * 100).round(1) for c in ("premium", "already_marked", "implied_loss")], pl.col("assets_per_nav").round(2)))
     print(r.height, {c: round(r[c].median() * 100, 1) for c in ("premium", "implied_loss", "already_marked")})
