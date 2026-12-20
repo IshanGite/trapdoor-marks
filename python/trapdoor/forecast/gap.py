@@ -2,7 +2,7 @@
 
 The forecast covers one year. The implied figure is every future loss the discount would have to stand for, so the
 two are not like for like; `breakeven_share` asks what part of the book would have to be cut for the price to be right.
-Output uses licensed share prices: keep it local.
+Share prices are the funds' own, from the same filings (secprice.py).
 """
 
 from __future__ import annotations

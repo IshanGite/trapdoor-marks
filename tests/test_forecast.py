@@ -89,10 +89,17 @@ def test_software_labels_do_not_look_ahead():
     assert got[("bolt", Q[0])] == (False, True)
 
 
-def test_quarter_returns_use_last_close_before_quarter_end():
-    from trapdoor.forecast import nowcast
-    p = pl.DataFrame({"date": [date(2024, 3, 28), date(2024, 6, 28), date(2024, 7, 1)], "adjClose": [100.0, 90.0, 50.0]})
-    assert nowcast.quarter_returns(p, [Q[0]], "r")["r"][0] == pytest.approx(-0.10)
+def test_quarter_returns_compound_three_months_and_refuse_two():
+    from trapdoor.forecast import nowcast as N
+    m = pl.DataFrame({"month": [date(2024, 4, 30), date(2024, 5, 31), date(2024, 6, 30), date(2024, 7, 31), date(2024, 8, 31)], "ret": [0.1, 0.0, -0.1, 0.5, 0.5]})
+    r = N.quarter_returns(m, [date(2024, 3, 31), date(2024, 6, 30)], "x")["x"].to_list()
+    assert r[0] == pytest.approx(1.1 * 0.9 - 1) and r[1] is None
+
+
+def test_nport_months_end_on_the_report_date():
+    from trapdoor.forecast import nport
+    xml = '<e xmlns="u"><repPdDate>2026-02-28</repPdDate><monthlyTotReturn classId="Z" rtn1="9" rtn2="9" rtn3="9"/><monthlyTotReturn classId="C" rtn1="1.0" rtn2="-2.0" rtn3="3.0"/></e>'
+    assert nport.parse(xml, "C") == [(date(2025, 12, 31), 0.01), (date(2026, 1, 31), -0.02), (date(2026, 2, 28), 0.03)]
 
 
 def test_frozen_forecast_is_never_rewritten(tmp_path):
@@ -185,11 +192,12 @@ def test_navlead_partial_ic_finds_signal_beyond_controls():
     assert N.partial_ic(g, "both", ["c"]) < -0.8
 
 
-def test_challenger_refuses_a_part_quarter():
-    from trapdoor.forecast import freeze
-    px = pl.DataFrame({"date": [date(2026, 12, 17)], "adjClose": [1.0]})
-    with pytest.raises(RuntimeError, match="do not reach"):
-        freeze.challenger(None, None, date(2026, 9, 30), px, px)
+def test_frozen_signal_uses_price_and_nav_at_the_book_date():
+    from trapdoor.forecast import navlead as N
+    a = date(2026, 9, 30)
+    f = pl.DataFrame([{"cik": 1, "ddate": N._q(a, -k), "navps": v, "nav": 1e9, "usable": True} for k, v in enumerate((9.0, 10.0, 10.0, 12.0))])
+    r = N.signals(f, _px([(1, a, 8.1), (1, N._q(a, -1), 99.0)]), pl.DataFrame({"cik": [1], "ticker": ["A"]}), a).to_dicts()[0]
+    assert (r["log_prem"], r["nav_prev"], r["nav_prev3"]) == pytest.approx((np.log(0.9), np.log(0.9), np.log(0.75)))
 
 
 def test_fund_ranks_put_the_deepest_discount_first():

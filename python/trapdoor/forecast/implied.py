@@ -10,10 +10,6 @@ the credit loss the market is pricing, not an estimate of it.
 
 from __future__ import annotations
 
-import json
-import os
-import urllib.error
-import urllib.request
 from datetime import date
 from pathlib import Path
 
@@ -47,36 +43,6 @@ def implied_loss(funds: pl.DataFrame, prices: pl.DataFrame) -> pl.DataFrame:
     return d.with_columns((pl.col("price") / pl.col("navps") - 1).alias("premium"), (pl.col("investments") / pl.col("nav")).alias("assets_per_nav"),
                           (pl.col("investments") / pl.col("cost") - 1).alias("already_marked")).with_columns(
         (-pl.col("premium") / pl.col("assets_per_nav")).alias("implied_loss")).sort("implied_loss", descending=True)
-
-
-class Tiingo:
-    """Daily prices, cached on disk. The key is read from TIINGO_API_KEY or ~/.tachyon/tiingo.env and never logged."""
-
-    def __init__(self, cache: Path):
-        self.cache = cache
-        cache.mkdir(parents=True, exist_ok=True)
-        env = Path.home() / ".tachyon" / "tiingo.env"
-        self._key = os.environ.get("TIINGO_API_KEY") or (env.read_text().strip().split("=", 1)[1] if env.exists() else None)
-
-    def daily(self, ticker: str, start: date, end: date) -> pl.DataFrame | None:
-        """None if Tiingo does not know the ticker. Raises on a rate limit, so a partial run is never silent."""
-        f = self.cache / f"{ticker}_{start}_{end}.parquet"
-        if f.exists():
-            return pl.read_parquet(f)
-        if not self._key:
-            raise RuntimeError("set TIINGO_API_KEY")
-        req = urllib.request.Request(f"https://api.tiingo.com/tiingo/daily/{ticker}/prices?startDate={start}&endDate={end}", headers={"Authorization": f"Token {self._key}"})
-        try:
-            rows = json.load(urllib.request.urlopen(req, timeout=30))
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return None
-            raise RuntimeError(f"Tiingo returned {e.code} for {ticker}") from None
-        if not rows:
-            return None
-        d = pl.DataFrame(rows, infer_schema_length=None).select(pl.col("date").str.slice(0, 10).str.to_date(), pl.col("close").cast(pl.Float64), pl.col("adjClose").cast(pl.Float64), pl.col("volume").cast(pl.Float64))
-        d.write_parquet(f)
-        return d
 
 
 def common_tickers(sec_json: dict, ciks: list[int]) -> pl.DataFrame:

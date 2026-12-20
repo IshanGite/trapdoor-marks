@@ -7,7 +7,10 @@ sector    own + software flag + "industry unknown" flag
 nowcast   sector + loan-index return over the quarter + software flag x software-equity return over the quarter
 
 SPECIFICATION FIXED before any score was seen. It is still not a clean test: the author already knew that 2026 Q1 was a
-software shock, and chose a software flag for that reason. Only the registered forecasts can settle it.
+software shock, and chose a software flag for that reason.
+
+Returns are monthly, on net asset value, from the ETFs' N-PORT filings (nport.py). The first version used a price vendor
+whose terms do not allow keeping the data; the specification is otherwise unchanged.
 """
 
 from __future__ import annotations
@@ -36,13 +39,12 @@ def software_labels(sched: pl.DataFrame) -> pl.DataFrame:
         "root", "ddate", "soft", (~(pl.col("_k") | pl.col("soft"))).alias("unknown"))
 
 
-def quarter_returns(prices: pl.DataFrame, starts: list[date], name: str) -> pl.DataFrame:
-    """Total return from the last close on or before t to the last close on or before the next quarter-end."""
+def quarter_returns(monthly: pl.DataFrame, starts: list[date], name: str) -> pl.DataFrame:
+    """Compounded return over the three months after each t. Null unless all three are there."""
     q = pl.DataFrame({"ddate": sorted(starts)}).with_columns(qend(pl.col("ddate"), 1).alias("end"))
-    p = prices.select("date", "adjClose").sort("date")
-    a = q.sort("ddate").join_asof(p.rename({"adjClose": "a"}), left_on="ddate", right_on="date", strategy="backward", tolerance="7d")
-    b = q.sort("end").join_asof(p.rename({"adjClose": "b"}), left_on="end", right_on="date", strategy="backward", tolerance="7d")
-    return a.select("ddate", "a").join(b.select("ddate", "b"), on="ddate").select("ddate", (pl.col("b") / pl.col("a") - 1).alias(name))
+    m = q.join(monthly, how="cross").filter((pl.col("month") > pl.col("ddate")) & (pl.col("month") <= pl.col("end")))
+    g = m.group_by("ddate").agg(((1 + pl.col("ret")).product() - 1).alias(name), pl.len().alias("_n")).filter(pl.col("_n") == 3)
+    return q.select("ddate").join(g.drop("_n"), on="ddate", how="left")
 
 
 def attach(d: pl.DataFrame, labels: pl.DataFrame, loans: pl.DataFrame, equity: pl.DataFrame) -> pl.DataFrame:

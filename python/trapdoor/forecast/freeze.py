@@ -17,7 +17,7 @@ from pathlib import Path
 import polars as pl
 
 from ..marks import match
-from . import model, nowcast, positions as P
+from . import model, positions as P
 
 
 def book(panel: pl.DataFrame, quality: pl.DataFrame, asof: date) -> pl.DataFrame:
@@ -45,19 +45,8 @@ def forecast(panel: pl.DataFrame, quality: pl.DataFrame, asof: date, horizons: t
     return out, meta
 
 
-def challenger(panel: pl.DataFrame, quality: pl.DataFrame, asof: date, loans: pl.DataFrame, equity: pl.DataFrame) -> pl.Series:
-    """One-quarter `nowcast` probabilities in the row order of `book`. Needs the whole outcome quarter's returns."""
-    end = pl.DataFrame({"d": [asof]}).select(P.qend(pl.col("d"), 1))["d"][0]
-    if min(loans["date"].max(), equity["date"].max()) < end:   # strict on weekends too: run it once a later trading day exists
-        raise RuntimeError(f"prices do not reach {end}; a part-quarter return is not the specified input")
-    b, tr = book(panel, quality, asof), training(panel, quality, asof, 1)
-    labels = nowcast.software_labels(P.schedules(panel, quality, asof))
-    p = nowcast.predict(nowcast.attach(tr, labels, loans, equity), nowcast.attach(b, labels, loans, equity).sort("cik", "borrower"))
-    return pl.Series("p_challenger_1q", p["nowcast"]).round(6)
-
-
 def fund_ranks(signals: pl.DataFrame) -> pl.DataFrame:
-    """`signals` has cik, ticker, log_prem, nav_prev, nav_prev3. Rank 1 is the fund expected to cut NAV most. Ranks only: prices are licensed."""
+    """`signals` has cik, ticker, log_prem, nav_prev, nav_prev3. Rank 1 is the fund expected to cut NAV most. """
     d = signals.drop_nulls(["log_prem", "nav_prev", "nav_prev3"]).sort("cik")
     return d.select("cik", "ticker", *[pl.col(c).rank("ordinal").cast(pl.Int64).alias(n) for c, n in (("log_prem", "rank_discount"), ("nav_prev", "rank_nav_1q"), ("nav_prev3", "rank_nav_3q"))])
 
