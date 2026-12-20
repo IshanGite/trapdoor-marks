@@ -419,3 +419,12 @@ def test_f1_locks_every_module_its_code_imports():
                 used = {n for n in (base, *(f"{base}.{a.name}" for a in node.names)) if is_file(n)}
                 used -= {"trapdoor._shared.sec"}   # only downloads; the files it fetches are pinned by hash
                 assert used <= listed, f"{module} imports {used - listed}"
+
+
+def test_a_spec_with_dates_registers_and_verifies(tmp_path):
+    from pathlib import Path
+    from trapdoor._shared import prereg
+    specs, reg = Path(__file__).resolve().parents[1] / "specs", prereg.Registry(tmp_path / "r.jsonl")
+    reg.register("F1", spec_dir=specs)
+    assert len(reg.verify()) == 1
+    prereg.require_registered("F1", reg, specs)

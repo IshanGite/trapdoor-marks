@@ -123,7 +123,7 @@ class Registry:
         entry = {**body, "entry_hash": sha256(canonical(body))}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.path, "a") as f:
-            f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.write(json.dumps(entry, sort_keys=True, default=str) + "\n")
             f.flush()
             os.fsync(f.fileno())
         return entry
